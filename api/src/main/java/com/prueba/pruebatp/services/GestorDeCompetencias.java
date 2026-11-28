@@ -5,6 +5,7 @@ import com.prueba.pruebatp.DTO.CompetenciaDTO;
 import com.prueba.pruebatp.domain.Competencia;
 import com.prueba.pruebatp.enums.ResultadoABM;
 import com.prueba.pruebatp.enums.TipoCompetencia;
+import com.prueba.pruebatp.exception.RecursoNoEncontradoException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -90,8 +91,15 @@ public class GestorDeCompetencias {
         return obtener(codigo);
     }
 
+    /** Para la API: una competencia por su código. */
+    @Transactional(readOnly = true)
+    public CompetenciaDTO obtenerCompetenciaDTO(int codigo) {
+        Competencia c = obtener(codigo);
+        return new CompetenciaDTO(c.getCodigo(), c.getNombre(), c.getDescripcion(), c.getTipo());
+    }
+
     private Competencia obtener(int codigo) {
         return competenciaDAO.buscarPorCodigo(codigo)
-                .orElseThrow(() -> new IllegalArgumentException("No existe la competencia " + codigo));
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la competencia " + codigo));
     }
 }
