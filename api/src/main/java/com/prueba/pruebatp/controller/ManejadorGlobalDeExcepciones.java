@@ -1,9 +1,14 @@
 package com.prueba.pruebatp.controller;
 
 import com.prueba.pruebatp.DTO.ErrorRespuestaDTO;
+import com.prueba.pruebatp.exception.AccesoDenegadoException;
+import com.prueba.pruebatp.exception.CredencialesInvalidasException;
+import com.prueba.pruebatp.exception.CuestionarioNoDisponibleException;
 import com.prueba.pruebatp.exception.DatoDuplicadoException;
 import com.prueba.pruebatp.exception.EntidadEnUsoException;
+import com.prueba.pruebatp.exception.LimiteDeAccesosException;
 import com.prueba.pruebatp.exception.NegocioException;
+import com.prueba.pruebatp.exception.NoAutenticadoException;
 import com.prueba.pruebatp.exception.RecursoNoEncontradoException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -25,7 +30,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * Convierte las excepciones que llegan desde los controllers y los gestores en respuestas HTTP
+ * Convierte las excepciones que llegan desde los controllers y los gestores en respuestas HTTP con un cuerpo
+ * {@link ErrorRespuestaDTO}. Así ningún controller necesita try/catch y el frontend recibe siempre el mismo
+ * formato de error.
  */
 @RestControllerAdvice
 public class ManejadorGlobalDeExcepciones {
@@ -37,12 +44,31 @@ public class ManejadorGlobalDeExcepciones {
         return responder(HttpStatus.NOT_FOUND, ex.getMessage(), pedido);
     }
 
-    @ExceptionHandler({DatoDuplicadoException.class, EntidadEnUsoException.class})
+    @ExceptionHandler({DatoDuplicadoException.class, EntidadEnUsoException.class,
+            CuestionarioNoDisponibleException.class})
     public ResponseEntity<ErrorRespuestaDTO> conflicto(NegocioException ex, HttpServletRequest pedido) {
         return responder(HttpStatus.CONFLICT, ex.getMessage(), pedido);
     }
 
+    /**
+     * Login fallido o pedido sin un token válido. El frontend los distingue por la ruta: un 401 en
+     * {@code /api/auth/**} es un login fallido (muestra el mensaje); en cualquier otra ruta, la sesión venció.
+     */
+    @ExceptionHandler({CredencialesInvalidasException.class, NoAutenticadoException.class})
+    public ResponseEntity<ErrorRespuestaDTO> noAutenticado(NegocioException ex, HttpServletRequest pedido) {
+        return responder(HttpStatus.UNAUTHORIZED, ex.getMessage(), pedido);
+    }
 
+    /** El usuario está identificado, pero no puede hacer esa operación (rol incorrecto o sin accesos disponibles). */
+    @ExceptionHandler({AccesoDenegadoException.class, LimiteDeAccesosException.class})
+    public ResponseEntity<ErrorRespuestaDTO> prohibido(NegocioException ex, HttpServletRequest pedido) {
+        return responder(HttpStatus.FORBIDDEN, ex.getMessage(), pedido);
+    }
+
+    /**
+     * Resto de las reglas de negocio: {@code ValidacionNegocioException}, {@code ArchivoInvalidoException} y
+     * cualquier otra hija de {@link NegocioException} sin un código propio.
+     */
     @ExceptionHandler(NegocioException.class)
     public ResponseEntity<ErrorRespuestaDTO> reglaDeNegocio(NegocioException ex, HttpServletRequest pedido) {
         return responder(HttpStatus.BAD_REQUEST, ex.getMessage(), pedido);
@@ -77,7 +103,8 @@ public class ManejadorGlobalDeExcepciones {
     }
 
     /**
-     * Validaciones que los gestores informan con IllegalArgumentException.
+     * Validaciones que los gestores todavía informan con {@link IllegalArgumentException}.
+     * A medida que se pasen a {@link NegocioException} dejan de llegar acá.
      */
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorRespuestaDTO> argumentoInvalido(IllegalArgumentException ex,
@@ -92,7 +119,8 @@ public class ManejadorGlobalDeExcepciones {
     }
 
     /**
-     * Cualquier otro error
+     * Cualquier otro error. Las excepciones propias de Spring MVC (ruta inexistente, método no permitido,
+     * parámetro faltante...) ya traen su código HTTP; el resto es un error interno y no se muestra su detalle.
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorRespuestaDTO> errorGeneral(Exception ex, HttpServletRequest pedido) {
