@@ -1,6 +1,6 @@
 # Capit@l Humano — Gestión de Evaluaciones de Perfiles
 
-Trabajo Práctico 2026 de **Diseño de Sistemas de Información** — UTN Facultad Regional Santa Fe — **Grupo 15**.
+Trabajo Práctico 2026 de **Diseño de Sistemas de Información** — UTN Facultad Regional Santa Fe — **Grupo 17**.
 
 Aplicación de escritorio para que los consultores de Capit@l Humano evalúen candidatos para los puestos de sus
 empresas cliente. Los consultores administran puestos, competencias, factores, preguntas y opciones de respuesta,
