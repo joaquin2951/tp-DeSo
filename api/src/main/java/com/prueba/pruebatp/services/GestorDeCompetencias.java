@@ -6,6 +6,8 @@ import com.prueba.pruebatp.domain.Competencia;
 import com.prueba.pruebatp.enums.ResultadoABM;
 import com.prueba.pruebatp.enums.TipoCompetencia;
 import com.prueba.pruebatp.exception.RecursoNoEncontradoException;
+import com.prueba.pruebatp.exception.DatoDuplicadoException;
+import com.prueba.pruebatp.exception.EntidadEnUsoException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,48 +43,45 @@ public class GestorDeCompetencias {
     }
 
     @Transactional
-    public ResultadoABM altaCompetencia(int codigo, String nombre, String descripcion,
+    public void altaCompetencia(int codigo, String nombre, String descripcion,
                                         TipoCompetencia tipo, int idUsuario) {
         if (competenciaDAO.buscarPorCodigo(codigo).isPresent()) {
-            return ResultadoABM.CODIGO_DUPLICADO;
+            throw new DatoDuplicadoException("Codigo duplicado: " + codigo);
         }
         if (competenciaDAO.existeNombreActivo(nombre, codigo)) {
-            return ResultadoABM.NOMBRE_DUPLICADO;
+            throw new DatoDuplicadoException("Nombre duplicado: " + nombre);
         }
         Competencia nueva = new Competencia(codigo, nombre, descripcion, tipo);
         competenciaDAO.guardar(nueva);
         gestorDeAuditoria.registrar(idUsuario, "ALTA", "Competencia", nueva.getIdCompetencia());
-        return ResultadoABM.OK;
     }
 
     @Transactional
-    public ResultadoABM modificarCompetencia(int codigo, String nombre, String descripcion,
+    public void modificarCompetencia(int codigo, String nombre, String descripcion,
                                              TipoCompetencia tipo, int idUsuario) {
         Competencia competencia = obtener(codigo);
         if (competenciaDAO.existeNombreActivo(nombre, codigo)) {
-            return ResultadoABM.NOMBRE_DUPLICADO;
+            throw new DatoDuplicadoException("Nombre duplicado: " + nombre);
         }
         competencia.setNombre(nombre);
         competencia.setDescripcion(descripcion);
         competencia.setTipo(tipo);
         competenciaDAO.modificar(competencia);
         gestorDeAuditoria.registrar(idUsuario, "MODIFICACION", "Competencia", competencia.getIdCompetencia());
-        return ResultadoABM.OK;
     }
 
     /** Baja lógica. No se permite si la competencia tiene factores activos o la requiere algún puesto activo. */
     @Transactional
-    public ResultadoABM bajaCompetencia(int codigo, int idUsuario) {
+    public void bajaCompetencia(int codigo, int idUsuario) {
         Competencia competencia = obtener(codigo);
         //en uso si tiene factores asociados o está asociada a un puesto
         if (competenciaDAO.contarFactoresActivos(codigo) > 0
                 || competenciaDAO.contarPuestosActivosQueLaRequieren(codigo) > 0) {
-            return ResultadoABM.EN_USO;
+            throw new EntidadEnUsoException("La competencia " + codigo + " está en uso");
         }
         competencia.setEstaActivo(false);
         competenciaDAO.modificar(competencia);
         gestorDeAuditoria.registrar(idUsuario, "BAJA", "Competencia", competencia.getIdCompetencia());
-        return ResultadoABM.OK;
     }
 
     /** Se usa entre gestores. */
