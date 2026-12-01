@@ -3,7 +3,6 @@ package com.prueba.pruebatp.services;
 import com.prueba.pruebatp.DAO.ICompetenciaDAO;
 import com.prueba.pruebatp.DTO.CompetenciaDTO;
 import com.prueba.pruebatp.domain.Competencia;
-import com.prueba.pruebatp.enums.ResultadoABM;
 import com.prueba.pruebatp.enums.TipoCompetencia;
 import com.prueba.pruebatp.exception.RecursoNoEncontradoException;
 import com.prueba.pruebatp.exception.DatoDuplicadoException;
@@ -27,9 +26,9 @@ public class GestorDeCompetencias {
         this.gestorDeAuditoria = gestorDeAuditoria;
     }
 
-    /** nombre "" devuelve todas (activas e inactivas) */
+    /** Se usa entre gestores. nombre "" devuelve todas (activas e inactivas). */
     @Transactional(readOnly = true)
-    public List<Competencia> buscarCompetencias(String nombre) {
+    List<Competencia> buscarCompetencias(String nombre) {
         return competenciaDAO.buscarPorNombre(nombre);
     }
 
@@ -38,36 +37,38 @@ public class GestorDeCompetencias {
     public List<CompetenciaDTO> buscarCompetenciasActivas(String nombre) {
         return competenciaDAO.buscarPorNombre(nombre == null ? "" : nombre).stream()
                 .filter(Competencia::isEstaActivo)
-                .map(c -> new CompetenciaDTO(c.getCodigo(), c.getNombre(), c.getDescripcion(), c.getTipo()))
+                .map(this::aDTO)
                 .toList();
     }
 
     @Transactional
-    public void altaCompetencia(int codigo, String nombre, String descripcion,
-                                        TipoCompetencia tipo, int idUsuario) {
+    public CompetenciaDTO altaCompetencia(int codigo, String nombre, String descripcion,
+                                          TipoCompetencia tipo, int idUsuario) {
         if (competenciaDAO.buscarPorCodigo(codigo).isPresent()) {
-            throw new DatoDuplicadoException("Codigo duplicado: " + codigo);
+            throw new DatoDuplicadoException("Ya existe una competencia con ese código.");
         }
         if (competenciaDAO.existeNombreActivo(nombre, codigo)) {
-            throw new DatoDuplicadoException("Nombre duplicado: " + nombre);
+            throw new DatoDuplicadoException("Ya existe una competencia activa con ese nombre.");
         }
         Competencia nueva = new Competencia(codigo, nombre, descripcion, tipo);
         competenciaDAO.guardar(nueva);
         gestorDeAuditoria.registrar(idUsuario, "ALTA", "Competencia", nueva.getIdCompetencia());
+        return aDTO(nueva);
     }
 
     @Transactional
-    public void modificarCompetencia(int codigo, String nombre, String descripcion,
-                                             TipoCompetencia tipo, int idUsuario) {
+    public CompetenciaDTO modificarCompetencia(int codigo, String nombre, String descripcion,
+                                               TipoCompetencia tipo, int idUsuario) {
         Competencia competencia = obtener(codigo);
         if (competenciaDAO.existeNombreActivo(nombre, codigo)) {
-            throw new DatoDuplicadoException("Nombre duplicado: " + nombre);
+            throw new DatoDuplicadoException("Ya existe una competencia activa con ese nombre.");
         }
         competencia.setNombre(nombre);
         competencia.setDescripcion(descripcion);
         competencia.setTipo(tipo);
         competenciaDAO.modificar(competencia);
         gestorDeAuditoria.registrar(idUsuario, "MODIFICACION", "Competencia", competencia.getIdCompetencia());
+        return aDTO(competencia);
     }
 
     /** Baja lógica. No se permite si la competencia tiene factores activos o la requiere algún puesto activo. */
@@ -77,7 +78,8 @@ public class GestorDeCompetencias {
         //en uso si tiene factores asociados o está asociada a un puesto
         if (competenciaDAO.contarFactoresActivos(codigo) > 0
                 || competenciaDAO.contarPuestosActivosQueLaRequieren(codigo) > 0) {
-            throw new EntidadEnUsoException("La competencia " + codigo + " está en uso");
+            throw new EntidadEnUsoException("La competencia " + competencia.getNombre()
+                    + " está siendo usada en la base de datos y no puede eliminarse");
         }
         competencia.setEstaActivo(false);
         competenciaDAO.modificar(competencia);
@@ -86,19 +88,21 @@ public class GestorDeCompetencias {
 
     /** Se usa entre gestores. */
     @Transactional(readOnly = true)
-    public Competencia obtenerCompetencia(int codigo) {
+    Competencia obtenerCompetencia(int codigo) {
         return obtener(codigo);
     }
 
-    /** Para la API: una competencia por su código. */
     @Transactional(readOnly = true)
     public CompetenciaDTO obtenerCompetenciaDTO(int codigo) {
-        Competencia c = obtener(codigo);
-        return new CompetenciaDTO(c.getCodigo(), c.getNombre(), c.getDescripcion(), c.getTipo());
+        return aDTO(obtener(codigo));
     }
 
     private Competencia obtener(int codigo) {
         return competenciaDAO.buscarPorCodigo(codigo)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la competencia " + codigo));
+    }
+
+    private CompetenciaDTO aDTO(Competencia c) {
+        return new CompetenciaDTO(c.getCodigo(), c.getNombre(), c.getDescripcion(), c.getTipo());
     }
 }
