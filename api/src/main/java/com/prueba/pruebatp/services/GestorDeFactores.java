@@ -7,7 +7,9 @@ import com.prueba.pruebatp.DTO.FactorDTO;
 import com.prueba.pruebatp.domain.Competencia;
 import com.prueba.pruebatp.domain.Factor;
 import com.prueba.pruebatp.domain.Pregunta;
-import com.prueba.pruebatp.enums.ResultadoABM;
+import com.prueba.pruebatp.exception.DatoDuplicadoException;
+import com.prueba.pruebatp.exception.RecursoNoEncontradoException;
+import com.prueba.pruebatp.exception.ValidacionNegocioException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,7 +47,7 @@ public class GestorDeFactores {
     @Transactional(readOnly = true)
     public Factor obtenerFactor(int codigoFactor) {
         return factorDAO.buscarPorCodigo(codigoFactor)
-                .orElseThrow(() -> new IllegalArgumentException("No existe el factor " + codigoFactor));
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el factor " + codigoFactor));
     }
 
     @Transactional(readOnly = true)
@@ -81,18 +83,18 @@ public class GestorDeFactores {
 
 
     @Transactional
-    public ResultadoABM altaFactor(int codigo, String nombre, String descripcion,
-                                   int codigoCompetencia, int nroOrden, int idUsuario) {
+    public void altaFactor(int codigo, String nombre, String descripcion,
+                           int codigoCompetencia, int nroOrden, int idUsuario) {
         if (factorDAO.buscarPorCodigo(codigo).isPresent()) {
-            return ResultadoABM.CODIGO_DUPLICADO;
+            throw new DatoDuplicadoException("Código duplicado: " + codigo);
         }
         Competencia competencia = gestorDeCompetencias.obtenerCompetencia(codigoCompetencia);
         if (factorDAO.existeNombreActivoEnCompetencia(nombre, codigoCompetencia, codigo)) {
-            return ResultadoABM.NOMBRE_DUPLICADO;
+            throw new DatoDuplicadoException("Nombre duplicado: " + nombre);
         }
         List<Factor> activos = activosDe(codigoCompetencia);
         if (nroOrden < 1 || nroOrden > activos.size() + 1) {
-            throw new IllegalArgumentException("Número de orden inválido: " + nroOrden);
+            throw new ValidacionNegocioException("Número de orden inválido: " + nroOrden);
         }
 
         Factor nuevo = new Factor(codigo, nombre, descripcion, ORDEN_TEMPORAL - 1);
@@ -102,23 +104,22 @@ public class GestorDeFactores {
         activos.add(nroOrden - 1, nuevo);
         renumerar(activos);
         gestorDeAuditoria.registrar(idUsuario, "ALTA", "Factor", nuevo.getIdFactor());
-        return ResultadoABM.OK;
     }
 
     /** La competencia de un factor no se puede cambiar: los resultados ya obtenidos quedarían inconsistentes. */
     @Transactional
-    public ResultadoABM modificarFactor(int codigo, String nombre, String descripcion, int nroOrden, int idUsuario) {
+    public void modificarFactor(int codigo, String nombre, String descripcion, int nroOrden, int idUsuario) {
         Factor factor = obtenerFactor(codigo);
         if (!factor.isEstaActivo()) {
-            throw new IllegalArgumentException("El factor " + codigo + " está dado de baja");
+            throw new RecursoNoEncontradoException("El factor " + codigo + " está dado de baja");
         }
         int codigoCompetencia = factor.getCompetencia().getCodigo();
         if (factorDAO.existeNombreActivoEnCompetencia(nombre, codigoCompetencia, codigo)) {
-            return ResultadoABM.NOMBRE_DUPLICADO;
+            throw new DatoDuplicadoException("Nombre duplicado: " + nombre);
         }
         List<Factor> activos = activosDe(codigoCompetencia);
         if (nroOrden < 1 || nroOrden > activos.size()) {
-            throw new IllegalArgumentException("Número de orden inválido: " + nroOrden);
+            throw new ValidacionNegocioException("Número de orden inválido: " + nroOrden);
         }
 
         factor.setNombre(nombre);
@@ -130,7 +131,6 @@ public class GestorDeFactores {
         }
         factorDAO.modificar(factor);
         gestorDeAuditoria.registrar(idUsuario, "MODIFICACION", "Factor", factor.getIdFactor());
-        return ResultadoABM.OK;
     }
 
     /**
@@ -138,7 +138,7 @@ public class GestorDeFactores {
      * Libera su número de orden y renumera los factores que quedan.
      */
     @Transactional
-    public ResultadoABM bajaFactor(int codigo, int idUsuario) {
+    public void bajaFactor(int codigo, int idUsuario) {
         Factor factor = obtenerFactor(codigo);
         int codigoCompetencia = factor.getCompetencia().getCodigo();
 
@@ -155,7 +155,6 @@ public class GestorDeFactores {
 
         renumerar(activosDe(codigoCompetencia));
         gestorDeAuditoria.registrar(idUsuario, "BAJA", "Factor", factor.getIdFactor());
-        return ResultadoABM.OK;
     }
 
 
