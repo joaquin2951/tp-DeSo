@@ -2,7 +2,6 @@ package com.prueba.pruebatp.services;
 
 import com.prueba.pruebatp.DAO.IFactorDAO;
 import com.prueba.pruebatp.DAO.IPreguntaDAO;
-import com.prueba.pruebatp.DTO.CompetenciaDTO;
 import com.prueba.pruebatp.DTO.FactorDTO;
 import com.prueba.pruebatp.domain.Competencia;
 import com.prueba.pruebatp.domain.Factor;
@@ -44,27 +43,22 @@ public class GestorDeFactores {
         this.gestorDeAuditoria = gestorDeAuditoria;
     }
 
+    // ---- Consultas entre gestores (sin public: el controller no las ve) ----
+
+    /** Lo usa GestorDePreguntas. */
     @Transactional(readOnly = true)
-    public Factor obtenerFactor(int codigoFactor) {
+    Factor obtenerFactor(int codigoFactor) {
         return factorDAO.buscarPorCodigo(codigoFactor)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe el factor " + codigoFactor));
     }
 
+    /** Lo usan GestorDePreguntas, GestorDeCuestionario y GestorDeEvaluaciones. */
     @Transactional(readOnly = true)
-    public List<Factor> buscarFactoresPorCompetencia(int codigoCompetencia) {
+    List<Factor> buscarFactoresPorCompetencia(int codigoCompetencia) {
         return factorDAO.buscarPorCompetencia(codigoCompetencia);
     }
 
-    @Transactional(readOnly = true)
-    public List<Factor> buscarFactores(String nombreCompetencia, String nombreFactor) {
-        return factorDAO.buscarPorFiltros(nombreCompetencia, nombreFactor);
-    }
-
-
-    @Transactional(readOnly = true)
-    public List<CompetenciaDTO> obtenerCompetencias() {
-        return gestorDeCompetencias.buscarCompetenciasActivas("");
-    }
+    // ---- Para el controller ----
 
     /** Solo factores activos de competencias activas. Los códigos en 0 no filtran. */
     @Transactional(readOnly = true)
@@ -83,14 +77,17 @@ public class GestorDeFactores {
 
 
     @Transactional
-    public void altaFactor(int codigo, String nombre, String descripcion,
-                           int codigoCompetencia, int nroOrden, int idUsuario) {
+    public FactorDTO altaFactor(int codigo, String nombre, String descripcion,
+                                int codigoCompetencia, int nroOrden, int idUsuario) {
         if (factorDAO.buscarPorCodigo(codigo).isPresent()) {
-            throw new DatoDuplicadoException("Código duplicado: " + codigo);
+            throw new DatoDuplicadoException("Ya existe un factor con ese código.");
         }
         Competencia competencia = gestorDeCompetencias.obtenerCompetencia(codigoCompetencia);
+        if (!competencia.isEstaActivo()) {
+            throw new ValidacionNegocioException("La competencia " + competencia.getNombre() + " está dada de baja");
+        }
         if (factorDAO.existeNombreActivoEnCompetencia(nombre, codigoCompetencia, codigo)) {
-            throw new DatoDuplicadoException("Nombre duplicado: " + nombre);
+            throw new DatoDuplicadoException("Ya existe un factor activo con ese nombre en la competencia.");
         }
         List<Factor> activos = activosDe(codigoCompetencia);
         if (nroOrden < 1 || nroOrden > activos.size() + 1) {
@@ -104,18 +101,16 @@ public class GestorDeFactores {
         activos.add(nroOrden - 1, nuevo);
         renumerar(activos);
         gestorDeAuditoria.registrar(idUsuario, "ALTA", "Factor", nuevo.getIdFactor());
+        return aDTO(nuevo);
     }
 
     /** La competencia de un factor no se puede cambiar: los resultados ya obtenidos quedarían inconsistentes. */
     @Transactional
-    public void modificarFactor(int codigo, String nombre, String descripcion, int nroOrden, int idUsuario) {
-        Factor factor = obtenerFactor(codigo);
-        if (!factor.isEstaActivo()) {
-            throw new RecursoNoEncontradoException("El factor " + codigo + " está dado de baja");
-        }
+    public FactorDTO modificarFactor(int codigo, String nombre, String descripcion, int nroOrden, int idUsuario) {
+        Factor factor = factorActivo(codigo);
         int codigoCompetencia = factor.getCompetencia().getCodigo();
         if (factorDAO.existeNombreActivoEnCompetencia(nombre, codigoCompetencia, codigo)) {
-            throw new DatoDuplicadoException("Nombre duplicado: " + nombre);
+            throw new DatoDuplicadoException("Ya existe un factor activo con ese nombre en la competencia.");
         }
         List<Factor> activos = activosDe(codigoCompetencia);
         if (nroOrden < 1 || nroOrden > activos.size()) {
@@ -131,6 +126,7 @@ public class GestorDeFactores {
         }
         factorDAO.modificar(factor);
         gestorDeAuditoria.registrar(idUsuario, "MODIFICACION", "Factor", factor.getIdFactor());
+        return aDTO(factor);
     }
 
     /**
@@ -139,7 +135,7 @@ public class GestorDeFactores {
      */
     @Transactional
     public void bajaFactor(int codigo, int idUsuario) {
-        Factor factor = obtenerFactor(codigo);
+        Factor factor = factorActivo(codigo);
         int codigoCompetencia = factor.getCompetencia().getCodigo();
 
         for (Pregunta pregunta : preguntaDAO.buscarPorFactor(codigo)) {
@@ -157,6 +153,15 @@ public class GestorDeFactores {
         gestorDeAuditoria.registrar(idUsuario, "BAJA", "Factor", factor.getIdFactor());
     }
 
+
+    /** Para el usuario, un factor dado de baja ya no existe. */
+    private Factor factorActivo(int codigo) {
+        Factor factor = obtenerFactor(codigo);
+        if (!factor.isEstaActivo()) {
+            throw new RecursoNoEncontradoException("El factor " + codigo + " está dado de baja");
+        }
+        return factor;
+    }
 
     private List<Factor> activosDe(int codigoCompetencia) {
         List<Factor> activos = new ArrayList<>();
