@@ -6,13 +6,13 @@ import com.prueba.pruebatp.DAO.IRegistroEjecucionProcesoDAO;
 import com.prueba.pruebatp.domain.ConfiguracionSistema;
 import com.prueba.pruebatp.domain.Cuestionario;
 import com.prueba.pruebatp.domain.RegistroEjecucionProceso;
-import com.prueba.pruebatp.enums.EstadoCuestionario;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * Finalizar cuestionarios. El actor es el Sistema: lo dispara periódicamente PlanificadorDeProcesos.
@@ -44,30 +44,33 @@ public class GestorDeFinalizacionCuestionarios {
         this.registroEjecucionDAO = registroEjecucionDAO;
     }
 
-    /** transaccion */
+    /**
+     * Cierra los cuestionarios vencidos. Cuándo vence cada uno y a qué estado pasa lo decide su estado
+     * EN_PROCESO pasa a INCOMPLETO y ACTIVO a SIN_CONTESTAR.
+     */
     @Transactional
     public ResultadoFinalizacion finalizarCuestionariosVencidos() {
-        // EN_PROCESO que superaron el tiempo máximo para completarse -> INCOMPLETO
-        int incompletos = 0;
-        for (Cuestionario c : cuestionarioDAO.buscarVencidos()) {
-            c.actualizarEstado(EstadoCuestionario.INCOMPLETO); // actualiza también la fecha y hora del cambio
-            cuestionarioDAO.modificar(c);
-            incompletos++;
-        }
-
-        // ACTIVO (sin iniciar) que superaron el tiempo máximo permitido en ese estado -> SIN_CONTESTAR
         ConfiguracionSistema configuracion = configuracionDAO.obtener();
         LocalDateTime ahora = LocalDateTime.now();
-        int sinContestar = 0;
-        for (Cuestionario c : cuestionarioDAO.buscarSinContestar()) {
-            LocalDateTime creacion = LocalDateTime.of(c.getFechaCreacion(), c.getHoraCreacion());
-            if (creacion.plusHours(configuracion.getTiempoMaximoActivoHoras()).isBefore(ahora)) {
-                c.actualizarEstado(EstadoCuestionario.SIN_CONTESTAR);
+
+        // EN_PROCESO que superaron el tiempo máximo para completarse -> INCOMPLETO
+        int incompletos = cerrarVencidos(cuestionarioDAO.buscarVencidos(), configuracion, ahora);
+        // ACTIVO (sin iniciar) que superaron el tiempo máximo permitido en ese estado -> SIN_CONTESTAR
+        int sinContestar = cerrarVencidos(cuestionarioDAO.buscarSinContestar(), configuracion, ahora);
+
+        return new ResultadoFinalizacion(incompletos, sinContestar);
+    }
+
+    private int cerrarVencidos(List<Cuestionario> candidatos, ConfiguracionSistema configuracion,
+                               LocalDateTime ahora) {
+        int cerrados = 0;
+        for (Cuestionario c : candidatos) {
+            if (c.vencerSiCorresponde(configuracion, ahora)) {
                 cuestionarioDAO.modificar(c);
-                sinContestar++;
+                cerrados++;
             }
         }
-        return new ResultadoFinalizacion(incompletos, sinContestar);
+        return cerrados;
     }
 
     /**

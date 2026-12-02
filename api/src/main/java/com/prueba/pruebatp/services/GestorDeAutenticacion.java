@@ -10,12 +10,13 @@ import com.prueba.pruebatp.domain.Consultor;
 import com.prueba.pruebatp.domain.Cuestionario;
 import com.prueba.pruebatp.domain.Usuario;
 import org.hibernate.Hibernate;
-import com.prueba.pruebatp.enums.EstadoCuestionario;
 import com.prueba.pruebatp.exception.CredencialesInvalidasException;
 import com.prueba.pruebatp.exception.LimiteDeAccesosException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
 
 /**
  * Autenticación de consultores y candidatos. Ante datos inválidos lanza
@@ -26,8 +27,6 @@ public class GestorDeAutenticacion {
 
     public static final String MSG_CONSULTOR_INVALIDO = "El usuario o la contraseña no son válidos";
     public static final String MSG_CANDIDATO_INVALIDO = "Los datos ingresados no son válidos o no existe un cuestionario para el Candidato";
-    public static final String MSG_LIMITE_ACCESOS =
-            "Ha superado la cantidad de accesos permitidos para completar el cuestionario";
 
     private final GestorLDAP gestorLDAP;
     private final IUsuarioDAO usuarioDAO;
@@ -72,10 +71,8 @@ public class GestorDeAutenticacion {
 
     /**
      * Valida el documento del candidato y la clave de su cuestionario activo o en proceso.
-     * <p>
      * noRollbackFor: si se superó el límite de accesos, el cuestionario queda INCOMPLETO aunque se lance la
-     * excepción. Sin esto, la transacción se desharía y el cambio de estado se perdería.
-     *
+     * excepciom
      * @param tipoDoc tipo de documento (DNI, LE, LC o PP)
      * @param nroDoc  número de documento
      * @param clave   clave de acceso del cuestionario
@@ -94,12 +91,9 @@ public class GestorDeAutenticacion {
                 .filter(c -> c.getClaveAcceso().equals(clave))
                 .orElseThrow(() -> new CredencialesInvalidasException(MSG_CANDIDATO_INVALIDO));
 
-        // Límite de accesos permitidos: el cuestionario pasa a INCOMPLETO
-        if (cuestionario.getCantidadAccesos() >= cuestionario.getAccesosPermitidos()) {
-            cuestionario.actualizarEstado(EstadoCuestionario.INCOMPLETO);
-            cuestionarioDAO.modificar(cuestionario);
-            throw new LimiteDeAccesosException(MSG_LIMITE_ACCESOS);
-        }
+        // Límite de accesos (patrón State): si lo superó, pasa a INCOMPLETO y lanza LimiteDeAccesosException.
+        // El cambio de estado se guarda igual gracias a noRollbackFor
+        cuestionario.controlarAccesos(LocalDateTime.now());
 
         return new SesionCandidatoDTO(candidato.getLegajoCandidato(),
                 candidato.getUsuario().getNombre(), candidato.getUsuario().getApellido(),

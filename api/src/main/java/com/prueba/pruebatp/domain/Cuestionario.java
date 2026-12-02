@@ -2,6 +2,7 @@ package com.prueba.pruebatp.domain;
 
 import com.prueba.pruebatp.enums.EstadoCuestionario;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -26,8 +27,10 @@ public class Cuestionario {
     @Column(name = "claveAcceso", unique = true, nullable = false)
     private String claveAcceso;
 
+    //el estado solo lo cambian las clases del patrón State
     @Enumerated(EnumType.STRING)
     @Column(name = "estado", nullable = false)
+    @Setter(AccessLevel.NONE)
     private EstadoCuestionario estado;
 
     @Column(name = "fechaCreacion", nullable = false)
@@ -89,9 +92,81 @@ public class Cuestionario {
         evaluacion.agregarCuestionario(this);
     }
 
-    // Cambia el estado y registra el momento del cambio
-    public void actualizarEstado(EstadoCuestionario nuevoEstado) {
+    //Aplicamos el Patron State: cada acción la resuelve el objeto del estado actual
+
+    private EstadoDeCuestionario comportamiento() {
+        return switch (estado) {
+            case ACTIVO -> EstadoActivo.INSTANCIA;
+            case EN_PROCESO -> EstadoEnProceso.INSTANCIA;
+            case COMPLETO -> EstadoCompleto.INSTANCIA;
+            case INCOMPLETO -> EstadoIncompleto.INSTANCIA;
+            case SIN_CONTESTAR -> EstadoSinContestar.INSTANCIA;
+        };
+    }
+
+    /** Login del candidato: si ya usó todos sus accesos, pasa a INCOMPLETO y lanza LimiteDeAccesosException */
+    public void controlarAccesos(LocalDateTime ahora) {
+        comportamiento().controlarAccesos(this, ahora);
+    }
+
+    /** Ingreso a las instrucciones: lo cierra si se venció o registra el acceso. Devuelve si se venció */
+    public boolean registrarIngreso(ConfiguracionSistema configuracion, LocalDateTime ahora) {
+        return comportamiento().registrarIngreso(this, configuracion, ahora);
+    }
+
+    /** Comenzar o retomar */
+    public void iniciar(LocalDateTime ahora, Runnable armarBloques) {
+        comportamiento().iniciar(this, ahora, armarBloques);
+    }
+
+    /** Controla que se pueda guardar un bloque ahora */
+    public void responderBloque(LocalDateTime ahora) {
+        comportamiento().responderBloque(this, ahora);
+    }
+
+    /** Cierra el cuestionario: COMPLETO o INCOMPLETO */
+    public void finalizar(boolean todosRespondidos, LocalDateTime ahora, Runnable calcularPuntajes) {
+        comportamiento().finalizar(this, todosRespondidos, ahora, calcularPuntajes);
+    }
+
+    /** lo cierra si se pasó el tiempo máximo de su estado. Devuelve si cambió. */
+    public boolean vencerSiCorresponde(ConfiguracionSistema configuracion, LocalDateTime ahora) {
+        return comportamiento().vencerSiCorresponde(this, configuracion, ahora);
+    }
+
+    /** Si ya no se puede completar (COMPLETO, INCOMPLETO o SIN_CONTESTAR). */
+    public boolean estaTerminado() {
+        return comportamiento().estaTerminado();
+    }
+
+    /** Fecha que se le informa al candidato si el cuestionario ya cerró (ver {@link EstadoDeCuestionario}). */
+    public LocalDateTime fechaDeReferencia(ConfiguracionSistema configuracion) {
+        return comportamiento().fechaDeReferencia(this, configuracion);
+    }
+
+    /** Fecha y hora de creación juntas. */
+    public LocalDateTime fechaHoraCreacion() {
+        return LocalDateTime.of(fechaCreacion, horaCreacion);
+    }
+
+
+    /** Cambia el estado y registra el momento del cambio */
+    void cambiarEstado(EstadoCuestionario nuevoEstado, LocalDateTime ahora) {
         this.estado = nuevoEstado;
-        this.fechaHoraCambioEstado = LocalDateTime.now();
+        this.fechaHoraCambioEstado = ahora;
+    }
+
+    void registrarAcceso(LocalDateTime ahora) {
+        this.cantidadAccesos++;
+        this.fechaHoraUltimoIngreso = ahora;
+    }
+
+    void registrarInicio(LocalDateTime ahora) {
+        this.fechaHoraInicio = ahora;
+    }
+
+    void registrarFinalizacion(LocalDateTime ahora) {
+        this.fechaFinalizacion = ahora.toLocalDate();
+        this.horaFinalizacion = ahora.toLocalTime();
     }
 }

@@ -27,7 +27,6 @@ import com.prueba.pruebatp.domain.Opcion;
 import com.prueba.pruebatp.domain.OpcionDeRespuesta;
 import com.prueba.pruebatp.domain.Pregunta;
 import com.prueba.pruebatp.domain.Puesto;
-import com.prueba.pruebatp.enums.EstadoCuestionario;
 import com.prueba.pruebatp.enums.TipoCompetencia;
 import com.prueba.pruebatp.services.GestorDeCuestionario;
 import com.prueba.pruebatp.services.GestorDeEvaluaciones;
@@ -438,9 +437,11 @@ public class CatalogoInitializer implements CommandLineRunner {
                 fechar(q, creacion, inicioHistorico, inicioHistorico.plusMinutes(q.getTiempoMaximoMinutos()), 2);
             }
             case SIN_CONTESTAR -> {
-                q.actualizarEstado(EstadoCuestionario.SIN_CONTESTAR);
-                q.setFechaHoraCambioEstado(creacion.plusHours(72));
+                // Se vence por el patrón State, igual que en el proceso de finalización (CU032)
                 fecharCreacion(q, creacion);
+                ConfiguracionSistema configuracion = configuracionDAO.obtener();
+                q.vencerSiCorresponde(configuracion,
+                        creacion.plusHours(configuracion.getTiempoMaximoActivoHoras()).plusMinutes(1));
             }
             case ACTIVO_VIGENTE -> fecharCreacion(q, ahora.minusHours(1));
             case ACTIVO_VENCIDO -> fecharCreacion(q, ahora.minusDays(5));

@@ -24,7 +24,6 @@ import com.prueba.pruebatp.domain.PuestoCompetencia;
 import com.prueba.pruebatp.domain.RespuestaCandidato;
 import com.prueba.pruebatp.domain.ResultadoCompetencia;
 import com.prueba.pruebatp.domain.ResultadoFactor;
-import com.prueba.pruebatp.enums.EstadoCuestionario;
 import com.prueba.pruebatp.exception.CuestionarioNoDisponibleException;
 import com.prueba.pruebatp.exception.RecursoNoEncontradoException;
 import com.prueba.pruebatp.exception.ValidacionNegocioException;
@@ -34,9 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.Duration;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -46,7 +43,7 @@ import java.util.Map;
 
 /**
  * Completar cuestionario: ingreso del candidato, armado de los bloques, guardado de respuestas,
- * finalización y cálculo de puntajes.
+ * finalización y cálculo de puntajes
  */
 @Service
 public class GestorDeCuestionario {
@@ -87,8 +84,8 @@ public class GestorDeCuestionario {
 
     /**
      * Devuelve el cuestionario activo o en proceso del candidato. Si se venció el tiempo lo pasa a
-     * INCOMPLETO / SIN_CONTESTAR; si sigue vigente registra el acceso. El límite de accesos ya se validó en el login.
-     *
+     * INCOMPLETO / SIN_CONTESTAR (y devuelve la fecha a informar); si sigue vigente registra el acceso.
+     * El límite de accesos ya se validó en el login.
      * @param legajo legajo del candidato
      * @return el cuestionario, con su estado, tiempo restante e instrucciones
      * @throws CuestionarioNoDisponibleException si el candidato no tiene un cuestionario activo o en proceso
@@ -100,20 +97,9 @@ public class GestorDeCuestionario {
                         "El candidato no tiene un cuestionario activo"));
         ConfiguracionSistema configuracion = configuracionDAO.obtener();
 
-        LocalDateTime fechaReferencia = null;
-        if (verificarLimiteTiempo(cuestionario)) {
-            fechaReferencia = cuestionario.getFechaHoraInicio();
-            actualizarEstado(cuestionario, EstadoCuestionario.INCOMPLETO);
-            cuestionarioDAO.modificar(cuestionario);
-        } else if (verificarLimiteTiempoActivo(cuestionario, configuracion)) {
-            fechaReferencia = fechaCreacion(cuestionario).plusHours(configuracion.getTiempoMaximoActivoHoras());
-            actualizarEstado(cuestionario, EstadoCuestionario.SIN_CONTESTAR);
-            cuestionarioDAO.modificar(cuestionario);
-        } else {
-            cuestionario.setCantidadAccesos(cuestionario.getCantidadAccesos() + 1);
-            cuestionario.setFechaHoraUltimoIngreso(LocalDateTime.now());
-            cuestionarioDAO.modificar(cuestionario);
-        }
+        boolean vencido = cuestionario.registrarIngreso(configuracion, LocalDateTime.now());
+        cuestionarioDAO.modificar(cuestionario);
+        LocalDateTime fechaReferencia = vencido ? cuestionario.fechaDeReferencia(configuracion) : null;
 
         return new CuestionarioDTO(cuestionario.getIdCuestionario(), cuestionario.getEstado(),
                 cuestionario.getTiempoMaximoMinutos(), fechaReferencia,
@@ -124,24 +110,17 @@ public class GestorDeCuestionario {
 
     /**
      * Primer ingreso: arma los bloques y pasa a EN_PROCESO. Reingreso: solo recupera el progreso.
-     *
      * @param idCuestionario cuestionario del candidato
      * @return el primer bloque sin responder, o {@code null} si ya estaban todos respondidos (en ese caso lo finaliza)
      * @throws RecursoNoEncontradoException      si el cuestionario no existe
-     * @throws CuestionarioNoDisponibleException si ya terminó (completo, incompleto o sin contestar)
+     * @throws CuestionarioNoDisponibleException si ya terminó (completo, incompleto o sin contestar) o si se le
+     *                                           terminó el tiempo al retomarlo (queda INCOMPLETO)
      */
-    @Transactional
+    @Transactional(noRollbackFor = CuestionarioNoDisponibleException.class)
     public BloqueCuestionarioDTO iniciarCuestionario(int idCuestionario) {
         Cuestionario cuestionario = buscarCuestionario(idCuestionario);
-
-        if (cuestionario.getEstado() == EstadoCuestionario.ACTIVO) {
-            armarBloques(cuestionario);
-            actualizarEstado(cuestionario, EstadoCuestionario.EN_PROCESO);
-            cuestionario.setFechaHoraInicio(LocalDateTime.now());
-            cuestionarioDAO.modificar(cuestionario);
-        } else if (cuestionario.getEstado() != EstadoCuestionario.EN_PROCESO) {
-            throw new CuestionarioNoDisponibleException("El cuestionario no está disponible para completarse");
-        }
+        cuestionario.iniciar(LocalDateTime.now(), () -> armarBloques(cuestionario));
+        cuestionarioDAO.modificar(cuestionario);
 
         BloqueCuestionario pendiente = obtenerPrimerBloquePendiente(cuestionario);
         if (pendiente == null) {
@@ -156,18 +135,19 @@ public class GestorDeCuestionario {
 
     /**
      * Guarda las respuestas de un bloque. Si falta responder alguna pregunta no guarda nada y lo informa.
-     *
      * @param idCuestionario cuestionario del candidato
      * @param nroBloque      número del bloque que se responde
      * @param respuestas     opción elegida para cada pregunta del bloque
      * @return si quedaron preguntas sin responder y, si no, el siguiente bloque ({@code null} si era el último)
      * @throws RecursoNoEncontradoException si no existe el cuestionario o el bloque
      * @throws ValidacionNegocioException   si una pregunta no es del bloque o una opción no es de la pregunta
+     * @throws CuestionarioNoDisponibleException si no está en proceso o se le terminó el tiempo (queda INCOMPLETO)
      */
-    @Transactional
+    @Transactional(noRollbackFor = CuestionarioNoDisponibleException.class)
     public ResultadoGuardadoBloqueDTO guardarRespuestasBloque(int idCuestionario, int nroBloque,
                                                               List<RespuestaCandidatoDTO> respuestas) {
         Cuestionario cuestionario = buscarCuestionario(idCuestionario);
+        cuestionario.responderBloque(LocalDateTime.now());
         List<BloqueCuestionario> bloques = bloqueDAO.buscarPorCuestionario(idCuestionario);
         BloqueCuestionario bloque = bloques.stream()
                 .filter(b -> b.getNumeroBloque() == nroBloque)
@@ -223,21 +203,13 @@ public class GestorDeCuestionario {
     @Transactional
     public void finalizarCuestionario(int idCuestionario) {
         Cuestionario cuestionario = buscarCuestionario(idCuestionario);
-        if (cuestionario.getEstado() != EstadoCuestionario.EN_PROCESO
-                && cuestionario.getEstado() != EstadoCuestionario.ACTIVO) {
-            return; // ya estaba cerrado
+        if (cuestionario.estaTerminado()) {
+            return; // ya estaba cerrado: no hace falta consultar los bloques
         }
 
-        boolean completo = obtenerPrimerBloquePendiente(cuestionario) == null
+        boolean todosRespondidos = obtenerPrimerBloquePendiente(cuestionario) == null
                 && !bloqueDAO.buscarPorCuestionario(idCuestionario).isEmpty();
-        if (completo) {
-            calcularPuntajes(cuestionario);
-            actualizarEstado(cuestionario, EstadoCuestionario.COMPLETO);
-        } else {
-            actualizarEstado(cuestionario, EstadoCuestionario.INCOMPLETO);
-        }
-        cuestionario.setFechaFinalizacion(LocalDate.now());
-        cuestionario.setHoraFinalizacion(LocalTime.now());
+        cuestionario.finalizar(todosRespondidos, LocalDateTime.now(), () -> calcularPuntajes(cuestionario));
         cuestionarioDAO.modificar(cuestionario);
     }
 
@@ -245,29 +217,6 @@ public class GestorDeCuestionario {
     private Cuestionario buscarCuestionario(int idCuestionario) {
         return cuestionarioDAO.buscarPorId(idCuestionario)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe el cuestionario " + idCuestionario));
-    }
-
-    private void actualizarEstado(Cuestionario cuestionario, EstadoCuestionario nuevoEstado) {
-        cuestionario.actualizarEstado(nuevoEstado);
-    }
-
-    // EN_PROCESO y se superó el tiempo máximo para completarlo
-    private boolean verificarLimiteTiempo(Cuestionario cuestionario) {
-        return cuestionario.getEstado() == EstadoCuestionario.EN_PROCESO
-                && cuestionario.getFechaHoraInicio() != null
-                && cuestionario.getFechaHoraInicio().plusMinutes(cuestionario.getTiempoMaximoMinutos())
-                .isBefore(LocalDateTime.now());
-    }
-
-    // ACTIVO y se superó el tiempo máximo para iniciarlo
-    private boolean verificarLimiteTiempoActivo(Cuestionario cuestionario, ConfiguracionSistema configuracion) {
-        return cuestionario.getEstado() == EstadoCuestionario.ACTIVO
-                && fechaCreacion(cuestionario).plusHours(configuracion.getTiempoMaximoActivoHoras())
-                .isBefore(LocalDateTime.now());
-    }
-
-    private LocalDateTime fechaCreacion(Cuestionario cuestionario) {
-        return LocalDateTime.of(cuestionario.getFechaCreacion(), cuestionario.getHoraCreacion());
     }
 
     private long segundosRestantes(Cuestionario cuestionario) {
