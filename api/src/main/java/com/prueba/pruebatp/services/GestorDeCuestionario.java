@@ -25,6 +25,9 @@ import com.prueba.pruebatp.domain.RespuestaCandidato;
 import com.prueba.pruebatp.domain.ResultadoCompetencia;
 import com.prueba.pruebatp.domain.ResultadoFactor;
 import com.prueba.pruebatp.enums.EstadoCuestionario;
+import com.prueba.pruebatp.exception.CuestionarioNoDisponibleException;
+import com.prueba.pruebatp.exception.RecursoNoEncontradoException;
+import com.prueba.pruebatp.exception.ValidacionNegocioException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +44,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Completar cuestionario: ingreso del candidato, armado de los bloques, guardado de respuestas,
+ * finalización y cálculo de puntajes.
+ */
 @Service
 public class GestorDeCuestionario {
 
@@ -80,12 +87,17 @@ public class GestorDeCuestionario {
 
     /**
      * Devuelve el cuestionario activo o en proceso del candidato. Si se venció el tiempo lo pasa a
-     * INCOMPLETO / SIN_CONTESTAR; si sigue vigente registra el acceso. El límite de accesos ya lo validamos en elnlogin.
+     * INCOMPLETO / SIN_CONTESTAR; si sigue vigente registra el acceso. El límite de accesos ya se validó en el login.
+     *
+     * @param legajo legajo del candidato
+     * @return el cuestionario, con su estado, tiempo restante e instrucciones
+     * @throws CuestionarioNoDisponibleException si el candidato no tiene un cuestionario activo o en proceso
      */
     @Transactional
     public CuestionarioDTO obtenerCuestionarioActivo(int legajo) {
         Cuestionario cuestionario = cuestionarioDAO.buscarActivoPorCandidato(legajo)
-                .orElseThrow(() -> new IllegalArgumentException("El candidato no tiene un cuestionario activo"));
+                .orElseThrow(() -> new CuestionarioNoDisponibleException(
+                        "El candidato no tiene un cuestionario activo"));
         ConfiguracionSistema configuracion = configuracionDAO.obtener();
 
         LocalDateTime fechaReferencia = null;
@@ -110,7 +122,14 @@ public class GestorDeCuestionario {
 
     //armado del cuestionario
 
-    /** Primer ingreso: arma los bloques y pasa a EN_PROCESO. Reingreso: solo recupera el progreso. */
+    /**
+     * Primer ingreso: arma los bloques y pasa a EN_PROCESO. Reingreso: solo recupera el progreso.
+     *
+     * @param idCuestionario cuestionario del candidato
+     * @return el primer bloque sin responder, o {@code null} si ya estaban todos respondidos (en ese caso lo finaliza)
+     * @throws RecursoNoEncontradoException      si el cuestionario no existe
+     * @throws CuestionarioNoDisponibleException si ya terminó (completo, incompleto o sin contestar)
+     */
     @Transactional
     public BloqueCuestionarioDTO iniciarCuestionario(int idCuestionario) {
         Cuestionario cuestionario = buscarCuestionario(idCuestionario);
@@ -121,7 +140,7 @@ public class GestorDeCuestionario {
             cuestionario.setFechaHoraInicio(LocalDateTime.now());
             cuestionarioDAO.modificar(cuestionario);
         } else if (cuestionario.getEstado() != EstadoCuestionario.EN_PROCESO) {
-            throw new IllegalStateException("El cuestionario no está disponible para completarse");
+            throw new CuestionarioNoDisponibleException("El cuestionario no está disponible para completarse");
         }
 
         BloqueCuestionario pendiente = obtenerPrimerBloquePendiente(cuestionario);
@@ -135,6 +154,16 @@ public class GestorDeCuestionario {
 
     //guardar las respuestas de un bloque
 
+    /**
+     * Guarda las respuestas de un bloque. Si falta responder alguna pregunta no guarda nada y lo informa.
+     *
+     * @param idCuestionario cuestionario del candidato
+     * @param nroBloque      número del bloque que se responde
+     * @param respuestas     opción elegida para cada pregunta del bloque
+     * @return si quedaron preguntas sin responder y, si no, el siguiente bloque ({@code null} si era el último)
+     * @throws RecursoNoEncontradoException si no existe el cuestionario o el bloque
+     * @throws ValidacionNegocioException   si una pregunta no es del bloque o una opción no es de la pregunta
+     */
     @Transactional
     public ResultadoGuardadoBloqueDTO guardarRespuestasBloque(int idCuestionario, int nroBloque,
                                                               List<RespuestaCandidatoDTO> respuestas) {
@@ -143,7 +172,7 @@ public class GestorDeCuestionario {
         BloqueCuestionario bloque = bloques.stream()
                 .filter(b -> b.getNumeroBloque() == nroBloque)
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("No existe el bloque " + nroBloque));
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el bloque " + nroBloque));
 
         Map<Integer, BloquePregunta> preguntasDelBloque = new HashMap<>();
         bloque.getPreguntas().forEach(bp -> preguntasDelBloque.put(bp.getIdBloquePregunta(), bp));
@@ -153,7 +182,7 @@ public class GestorDeCuestionario {
         for (RespuestaCandidatoDTO dto : respuestas) {
             BloquePregunta bp = preguntasDelBloque.get(dto.getIdBloquePregunta());
             if (bp == null) {
-                throw new IllegalArgumentException("La pregunta no pertenece al bloque");
+                throw new ValidacionNegocioException("La pregunta no pertenece al bloque");
             }
             if (bp.getRespuesta() != null) {
                 continue; // ya respondida (reenvío del mismo bloque)
@@ -161,7 +190,7 @@ public class GestorDeCuestionario {
             Opcion opcion = bp.getPregunta().getOpciones().stream()
                     .filter(o -> o.getIdOpcion() == dto.getIdOpcion())
                     .findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("La opción no pertenece a la pregunta"));
+                    .orElseThrow(() -> new ValidacionNegocioException("La opción no pertenece a la pregunta"));
             new RespuestaCandidato(bp, opcion, ahora); // se enlaza con bp.setRespuesta(...)
             conRespuestaNueva.add(bp);
         }
@@ -184,7 +213,13 @@ public class GestorDeCuestionario {
 
     //finalización y cálculo de puntajes
 
-    /** Si todos los bloques están respondidos calcula los puntajes y queda COMPLETO; si no, queda INCOMPLETO. */
+    /**
+     * Si todos los bloques están respondidos calcula los puntajes y queda COMPLETO; si no, queda INCOMPLETO.
+     * Si el cuestionario ya estaba cerrado, no hace nada.
+     *
+     * @param idCuestionario cuestionario del candidato
+     * @throws RecursoNoEncontradoException si el cuestionario no existe
+     */
     @Transactional
     public void finalizarCuestionario(int idCuestionario) {
         Cuestionario cuestionario = buscarCuestionario(idCuestionario);
@@ -209,7 +244,7 @@ public class GestorDeCuestionario {
 
     private Cuestionario buscarCuestionario(int idCuestionario) {
         return cuestionarioDAO.buscarPorId(idCuestionario)
-                .orElseThrow(() -> new IllegalArgumentException("No existe el cuestionario " + idCuestionario));
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el cuestionario " + idCuestionario));
     }
 
     private void actualizarEstado(Cuestionario cuestionario, EstadoCuestionario nuevoEstado) {
