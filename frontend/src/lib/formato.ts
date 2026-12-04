@@ -1,4 +1,5 @@
-/** Formatos para mostrar datos en pantalla. */
+/** Formatos para mostrar datos en pantalla */
+
 const PUNTAJE = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
 
 
@@ -6,12 +7,30 @@ export function formatearPuntaje(puntaje: number): string {
   return PUNTAJE.format(puntaje);
 }
 
-/**
- * Convierte lo que escribe el usuario en un puntaje
- */
+
 export function leerPuntaje(texto: string): number | null {
   const limpio = texto.trim().replace(",", ".");
   if (!/^\d{1,2}(\.\d{1,2})?$/.test(limpio)) return null;
   const valor = Number(limpio);
   return valor >= 0 && valor <= 10 ? valor : null;
+}
+
+const FECHA_HORA = new Intl.DateTimeFormat("es-AR", {
+  day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+});
+
+
+export function formatearFechaHora(iso: string): string {
+  return FECHA_HORA.format(new Date(iso)).replace(",", "");
+}
+
+
+export function formatearDuracion(segundos: number): string {
+  const s = Math.max(0, Math.floor(segundos));
+  const horas = Math.floor(s / 3600);
+  const minutos = Math.floor((s % 3600) / 60);
+  const resto = String(s % 60).padStart(2, "0");
+  return horas > 0
+    ? `${horas}:${String(minutos).padStart(2, "0")}:${resto}`
+    : `${String(minutos).padStart(2, "0")}:${resto}`;
 }
