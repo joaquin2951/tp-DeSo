@@ -5,6 +5,8 @@ import com.prueba.pruebatp.DAO.IUsuarioDAO;
 import com.prueba.pruebatp.DTO.ResultadoImportacionDTO;
 import com.prueba.pruebatp.domain.Candidato;
 import com.prueba.pruebatp.domain.Usuario;
+import com.prueba.pruebatp.exception.ArchivoInvalidoException;
+import com.prueba.pruebatp.exception.ValidacionNegocioException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,7 +53,7 @@ public class GestorDeCandidatos {
     @Transactional(readOnly = true)
     public Candidato obtenerCandidato(int legajo) {
         return candidatoDAO.buscarPorLegajo(legajo)
-                .orElseThrow(() -> new IllegalArgumentException("No existe el candidato " + legajo));
+                .orElseThrow(() -> new ValidacionNegocioException("No existe el candidato " + legajo));
     }
 
     /** Los filtros vacíos ("") no filtran */
@@ -68,7 +70,7 @@ public class GestorDeCandidatos {
      * Las filas con errores se informan y no se importan; el resto sí. Hacemos todo en una sola transaccion.
      *
      * @param progreso recibe el avance entre 0 y 1, para la barra de progreso de la pantalla
-     * @throws IllegalArgumentException si el archivo no se puede leer o no tiene el formato esperado
+     * @throws ArchivoInvalidoException si el archivo no se puede leer o no tiene el formato esperado
      */
     @Transactional
     public ResultadoImportacionDTO importarCandidatos(String rutaArchivo, int idUsuario, DoubleConsumer progreso) {
@@ -78,10 +80,10 @@ public class GestorDeCandidatos {
         int indiceEncabezado = 0;
         while (indiceEncabezado < lineas.size() && lineas.get(indiceEncabezado).isBlank()) indiceEncabezado++;
         if (indiceEncabezado == lineas.size()) {
-            throw new IllegalArgumentException("El archivo está vacío.");
+            throw new ArchivoInvalidoException("El archivo está vacío.");
         }
         if (lineas.get(indiceEncabezado).split(SEPARADOR, -1).length != CANTIDAD_COLUMNAS) {
-            throw new IllegalArgumentException("El archivo no tiene el formato esperado. La primera fila debe tener "
+            throw new ArchivoInvalidoException("El archivo no tiene el formato esperado. La primera fila debe tener "
                     + "los nombres de las " + CANTIDAD_COLUMNAS + " columnas separadas por punto y coma:\n"
                     + COLUMNAS_ESPERADAS);
         }
@@ -121,7 +123,7 @@ public class GestorDeCandidatos {
         Optional<Usuario> duenioDocumento = usuarioDAO.buscarPorDocumento(fila.tipoDocumento, fila.nroDocumento);
         if (duenioDocumento.isPresent() && (existente.isEmpty()
                 || duenioDocumento.get().getIdUsuario() != existente.get().getUsuario().getIdUsuario())) {
-            throw new IllegalArgumentException("el documento " + fila.tipoDocumento + " " + fila.nroDocumento
+            throw new ValidacionNegocioException("el documento " + fila.tipoDocumento + " " + fila.nroDocumento
                     + " ya pertenece a otra persona registrada en el sistema");
         }
 
@@ -155,13 +157,13 @@ public class GestorDeCandidatos {
 
     private List<String> leerLineas(String rutaArchivo) {
         if (rutaArchivo == null || rutaArchivo.isBlank()) {
-            throw new IllegalArgumentException("Debe seleccionar el archivo CSV a importar.");
+            throw new ArchivoInvalidoException("Debe seleccionar el archivo CSV a importar.");
         }
         byte[] bytes;
         try {
             bytes = Files.readAllBytes(Path.of(rutaArchivo));
         } catch (IOException e) {
-            throw new IllegalArgumentException("No se pudo leer el archivo " + rutaArchivo + ".");
+            throw new ArchivoInvalidoException("No se pudo leer el archivo " + rutaArchivo + ".");
         }
         String texto;
         try {
