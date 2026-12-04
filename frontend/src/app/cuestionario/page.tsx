@@ -1,18 +1,9 @@
-"use client";
+import type { Metadata } from "next";
+import { CuestionarioDelCandidato } from "./_componentes/CuestionarioDelCandidato";
 
-import { cerrarSesion, useSesion } from "@/lib/sesion";
+export const metadata: Metadata = { title: "Cuestionario | Capit@l Humano" };
 
-/**
- * PROVISORIA: acá va la pantalla de instrucciones del CU26 (PantallaCuestionarioInstrucciones.fxml).
- * Endpoints: POST /api/cuestionario/ingreso, /inicio, /bloques/{nro}/respuestas y /finalizacion.
- */
+/** Completar cuestionario */
 export default function PaginaCuestionario() {
-  const sesion = useSesion();
-  return (
-    <div className="panel">
-      <h1 className="titulo">Hola{sesion ? `, ${sesion.nombre}` : ""}</h1>
-      <p className="subtitulo">El login de candidato funciona. Esta pantalla la reemplaza el CU26.</p>
-      <button type="button" className="btn btn-cancelar" onClick={() => cerrarSesion()}>Salir</button>
-    </div>
-  );
+  return <CuestionarioDelCandidato />;
 }

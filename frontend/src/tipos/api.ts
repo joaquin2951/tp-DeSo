@@ -1,7 +1,11 @@
+/**
+ * Tipos de los datos que se intercambian con la API
+ */
+
 /** TipoDeLogueo */
 export type Rol = "CONSULTOR" | "CANDIDATO";
 
-/** ErrorRespuestaDTO */
+/** ErrorRespuestaDTO: cuerpo de todas las respuestas de error de la API. */
 export interface ErrorRespuesta {
   estado: number;
   error: string;
@@ -12,7 +16,7 @@ export interface ErrorRespuesta {
   campos: Record<string, string>;
 }
 
-// Autenticaciom
+//Autenticación
 
 /** LoginConsultorRequest */
 export interface LoginConsultorRequest {
@@ -38,10 +42,12 @@ export interface LoginResponse {
   id: number;
   nombre: string;
   apellido: string;
+  /** Vencimiento del token (ISO-8601). */
   expiraEn: string;
 }
 
-// Competencias
+//Competencias
+
 export type TipoCompetencia = "TECNICA" | "ACTITUDINAL";
 
 /** CompetenciaDTO */
@@ -52,8 +58,7 @@ export interface CompetenciaDTO {
   tipo: TipoCompetencia | null;
 }
 
-// Puestos
-
+//Puestos
 /** PuestoCompetenciaDTO */
 export interface PuestoCompetenciaDTO {
   codigoCompetencia: number;
@@ -85,9 +90,62 @@ export interface PuestoRequest {
   competencias: PuestoCompetenciaRequest[];
 }
 
-/** Filtros GET /api/puestos */
+/** Filtros de GET /api/puestos. Vacíos o ausentes no filtran. */
 export interface FiltrosPuesto {
   codigo?: string;
   nombre?: string;
   empresa?: string;
+}
+
+//Cuestionario del candidato
+
+export type EstadoCuestionario = "ACTIVO" | "EN_PROCESO" | "COMPLETO" | "INCOMPLETO" | "SIN_CONTESTAR";
+
+/** CuestionarioDTO: lo que devuelve POST /api/cuestionario/ingreso. */
+export interface CuestionarioDTO {
+  idCuestionario: number;
+  estado: EstadoCuestionario;
+  tiempoMaximoMinutos: number;
+  /** INCOMPLETO: cuándo hizo el intento. SIN_CONTESTAR: hasta cuándo tenía para empezarlo. Si no, null. */
+  fechaReferencia: string | null;
+  segundosRestantes: number;
+  textoInstrucciones: string | null;
+}
+
+/** OpcionCuestionarioDTO */
+export interface OpcionCuestionarioDTO {
+  idOpcion: number;
+  descripcion: string;
+}
+
+/** PreguntaCuestionarioDTO */
+export interface PreguntaCuestionarioDTO {
+  idBloquePregunta: number;
+  orden: number;
+  texto: string;
+  descripcion: string | null;
+  opciones: OpcionCuestionarioDTO[];
+}
+
+/** BloqueCuestionarioDTO */
+export interface BloqueCuestionarioDTO {
+  idCuestionario: number;
+  numeroBloque: number;
+  totalBloques: number;
+  esUltimoBloque: boolean;
+  segundosRestantes: number;
+  preguntas: PreguntaCuestionarioDTO[];
+}
+
+/** RespuestaRequest */
+export interface RespuestaRequest {
+  idBloquePregunta: number;
+  idOpcion: number;
+}
+
+/** ResultadoGuardadoBloqueDTO */
+export interface ResultadoGuardadoBloqueDTO {
+  preguntasSinResponder: boolean;
+  /** null si el bloque guardado era el último. */
+  siguienteBloque: BloqueCuestionarioDTO | null;
 }
