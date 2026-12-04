@@ -1,12 +1,7 @@
-/**
- * Tipos de los datos que se intercambian con la API. Copian los DTO del backend
- * (paquete com.prueba.pruebatp.DTO): si cambia un DTO, hay que cambiarlo acá también.
- */
-
-/** TipoDeLogueo del backend. */
+/** TipoDeLogueo */
 export type Rol = "CONSULTOR" | "CANDIDATO";
 
-/** ErrorRespuestaDTO: cuerpo de todas las respuestas de error de la API. */
+/** ErrorRespuestaDTO */
 export interface ErrorRespuesta {
   estado: number;
   error: string;
@@ -17,7 +12,7 @@ export interface ErrorRespuesta {
   campos: Record<string, string>;
 }
 
-// ---- Autenticación (CU01) ----
+// Autenticaciom
 
 /** LoginConsultorRequest */
 export interface LoginConsultorRequest {
@@ -35,7 +30,7 @@ export interface LoginCandidatoRequest {
   clave: string;
 }
 
-/** LoginResponse: lo devuelven los dos logins y es lo que se guarda como sesión. */
+/** LoginResponse */
 export interface LoginResponse {
   token: string;
   rol: Rol;
@@ -43,6 +38,56 @@ export interface LoginResponse {
   id: number;
   nombre: string;
   apellido: string;
-  /** Vencimiento del token (ISO-8601). */
   expiraEn: string;
+}
+
+// Competencias
+export type TipoCompetencia = "TECNICA" | "ACTITUDINAL";
+
+/** CompetenciaDTO */
+export interface CompetenciaDTO {
+  codigo: number;
+  nombre: string;
+  descripcion: string | null;
+  tipo: TipoCompetencia | null;
+}
+
+// Puestos
+
+/** PuestoCompetenciaDTO */
+export interface PuestoCompetenciaDTO {
+  codigoCompetencia: number;
+  nombreCompetencia: string;
+  puntajeMinimo: number;
+}
+
+/** PuestoDTO */
+export interface PuestoDTO {
+  codigo: number;
+  nombre: string;
+  descripcion: string | null;
+  nombreEmpresa: string;
+  competencias: PuestoCompetenciaDTO[];
+}
+
+/** PuestoCompetenciaRequest */
+export interface PuestoCompetenciaRequest {
+  codigoCompetencia: number;
+  puntajeMinimo: number;
+}
+
+/** PuestoRequest */
+export interface PuestoRequest {
+  codigo: number;
+  nombre: string;
+  descripcion: string | null;
+  empresa: string;
+  competencias: PuestoCompetenciaRequest[];
+}
+
+/** Filtros GET /api/puestos */
+export interface FiltrosPuesto {
+  codigo?: string;
+  nombre?: string;
+  empresa?: string;
 }
