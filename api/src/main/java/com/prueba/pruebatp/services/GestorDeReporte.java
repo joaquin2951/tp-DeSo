@@ -4,6 +4,7 @@ import com.prueba.pruebatp.DAO.ICuestionarioDAO;
 import com.prueba.pruebatp.DAO.IEvaluacionDAO;
 import com.prueba.pruebatp.DAO.IResultadoCompetenciaDAO;
 import com.prueba.pruebatp.DAO.IUsuarioDAO;
+import com.prueba.pruebatp.DTO.ArchivoGenerado;
 import com.prueba.pruebatp.DTO.CandidatoEvaluadoDTO;
 import com.prueba.pruebatp.DTO.FilaComparativaDTO;
 import com.prueba.pruebatp.DTO.FuncionEvaluadaDTO;
@@ -17,6 +18,8 @@ import com.prueba.pruebatp.domain.ReporteComparativo;
 import com.prueba.pruebatp.domain.ResultadoCompetencia;
 import com.prueba.pruebatp.domain.Usuario;
 import com.prueba.pruebatp.enums.EstadoCuestionario;
+import com.prueba.pruebatp.exception.RecursoNoEncontradoException;
+import com.prueba.pruebatp.exception.ValidacionNegocioException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,7 +33,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Emitir Reporte Comparativo. */
+/**
+ * Emitir Reporte Comparativo
+ */
 @Service
 public class GestorDeReporte {
 
@@ -94,16 +99,22 @@ public class GestorDeReporte {
     /**
      * Compara, para cada competencia que pide la función, el puntaje requerido (mínimo del puesto) con el obtenido
      * por el candidato en el cuestionario.
+     * @param idCuestionario cuestionario del candidato a comparar
+     * @param idUsuario      consultor que emite el reporte
+     * @return los datos del reporte
+     * @throws RecursoNoEncontradoException si no existe el cuestionario o el usuario
+     * @throws ValidacionNegocioException   si el cuestionario no está completo (no tiene puntajes)
      */
     @Transactional(readOnly = true)
     public ReporteComparativoDTO generarReporteComparativo(int idCuestionario, int idUsuario) {
         Cuestionario cuestionario = cuestionarioDAO.findById(idCuestionario)
-                .orElseThrow(() -> new IllegalArgumentException("No existe el cuestionario " + idCuestionario));
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el cuestionario " + idCuestionario));
         if (cuestionario.getEstado() != EstadoCuestionario.COMPLETO) {
-            throw new IllegalArgumentException("El cuestionario " + idCuestionario + " no está completo");
+            throw new ValidacionNegocioException("El cuestionario " + idCuestionario
+                    + " no está completo: no se puede emitir el reporte comparativo");
         }
         Usuario emisor = usuarioDAO.buscarPorId(idUsuario)
-                .orElseThrow(() -> new IllegalArgumentException("No existe el usuario " + idUsuario));
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el usuario " + idUsuario));
 
         Puesto puesto = cuestionario.getEvaluacion().getPuesto();
         Usuario candidato = cuestionario.getCandidato().getUsuario();
@@ -137,11 +148,20 @@ public class GestorDeReporte {
         return reporte;
     }
 
-    //impresión
+    // impresión
 
-    public void imprimirReporteComparativo(ReporteComparativoDTO reporte) {
-        Reportable reportable = new ReporteComparativo(reporte);
-        reportable.emitirReporte();
+    /**
+     * Arma el reporte comparativo y lo devuelve como página HTML imprimible, para descargar.
+     * El gestor trabaja con la interfaz {@link Reportable}; cómo se arma la página lo resuelve
+     * {@link ReporteComparativo} con el método plantilla de {@link com.prueba.pruebatp.domain.ReporteHtml}.
+     *
+     * @throws RecursoNoEncontradoException si no existe el cuestionario o el usuario
+     * @throws ValidacionNegocioException   si el cuestionario no está completo
+     */
+    @Transactional(readOnly = true)
+    public ArchivoGenerado emitirReporteComparativo(int idCuestionario, int idUsuario) {
+        Reportable reporte = new ReporteComparativo(generarReporteComparativo(idCuestionario, idUsuario));
+        return reporte.emitirReporte();
     }
 
 
