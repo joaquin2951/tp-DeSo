@@ -7,6 +7,7 @@ import com.prueba.pruebatp.domain.ItemOpcion;
 import com.prueba.pruebatp.domain.OpcionDeRespuesta;
 import com.prueba.pruebatp.exception.DatoDuplicadoException;
 import com.prueba.pruebatp.exception.EntidadEnUsoException;
+import com.prueba.pruebatp.exception.RecursoNoEncontradoException;
 import com.prueba.pruebatp.exception.ValidacionNegocioException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -47,10 +48,15 @@ public class GestorOpcionesDeRespuestas {
         return opcionDeRespuestaDAO.buscarPorNombre(nombre);
     }
 
+    /**
+     * Activa o no. Sin {@code public}: lo usa {@link GestorDePreguntas}, que está en el mismo paquete.
+     *
+     * @throws RecursoNoEncontradoException si no existe
+     */
     @Transactional(readOnly = true)
-    public OpcionDeRespuesta obtenerOpcionDeRespuesta(int idOpcionDeRespuesta) {
+    OpcionDeRespuesta obtenerOpcionDeRespuesta(int idOpcionDeRespuesta) {
         return opcionDeRespuestaDAO.buscarPorId(idOpcionDeRespuesta)
-                .orElseThrow(() -> new ValidacionNegocioException(
+                .orElseThrow(() -> new RecursoNoEncontradoException(
                         "No existe la opción de respuesta " + idOpcionDeRespuesta));
     }
 
@@ -65,11 +71,19 @@ public class GestorOpcionesDeRespuestas {
 
 
     // alta, modificación y baja
+    /**
+     * El orden de los ítems es el de la lista.
+     *
+     * @return la opción creada
+     * @throws ValidacionNegocioException si tiene menos de 2 ítems, alguno sin descripción o repetido
+     * @throws DatoDuplicadoException     si ya existe una opción de respuesta con ese nombre
+     */
     @Transactional
-    public void altaOpcion(String nombre, String descripcion, List<ItemOpcionDTO> items, int idUsuario) {
+    public OpcionDeRespuestaDTO altaOpcion(String nombre, String descripcion, List<ItemOpcionDTO> items,
+                                           int idUsuario) {
         validarItems(items);
         if (opcionDeRespuestaDAO.existeNombre(nombre)) {
-            throw new DatoDuplicadoException("Ya existe una opción de respuesta con el nombre especificado.");
+            throw new DatoDuplicadoException("Ya existe una opción de respuesta con ese nombre.");
         }
         OpcionDeRespuesta nueva = new OpcionDeRespuesta(nombre, descripcion);
         int orden = 1;
@@ -78,18 +92,23 @@ public class GestorOpcionesDeRespuestas {
         }
         opcionDeRespuestaDAO.guardar(nueva);
         gestorDeAuditoria.registrar(idUsuario, "ALTA", "OpcionDeRespuesta", nueva.getIdOpcionDeRespuesta());
+        return aDTO(nueva);
     }
 
     /**
      * El nombre no se modifica y no se pueden agregar ni quitar ítems: llegan los mismos ítems, con su id.
      * Se puede cambiar su descripción y, si ninguna pregunta usa la opción, también su orden.
-     * Devuelve EN_USO si hay preguntas que usan la opción y se intentó reordenar los ítems.
+     *
+     * @return la opción modificada
+     * @throws RecursoNoEncontradoException si no existe o está dada de baja
+     * @throws ValidacionNegocioException   si los ítems no son válidos o se agregaron o quitaron ítems
+     * @throws EntidadEnUsoException        si hay preguntas que usan la opción y se intentó reordenar los ítems
      */
     @Transactional
-    public void modificarOpcion(int idOpcionDeRespuesta, String descripcion,
-                                        List<ItemOpcionDTO> items, int idUsuario) {
+    public OpcionDeRespuestaDTO modificarOpcion(int idOpcionDeRespuesta, String descripcion,
+                                                List<ItemOpcionDTO> items, int idUsuario) {
         validarItems(items);
-        OpcionDeRespuesta opcion = obtenerOpcionDeRespuesta(idOpcionDeRespuesta);
+        OpcionDeRespuesta opcion = opcionActiva(idOpcionDeRespuesta);
 
         Map<Integer, ItemOpcion> existentes = new HashMap<>();
         opcion.getItems().forEach(i -> existentes.put(i.getIdItemOpcion(), i));
@@ -107,7 +126,8 @@ public class GestorOpcionesDeRespuestas {
                     .map(ItemOpcion::getIdItemOpcion).toList();
             List<Integer> idsEntrantes = items.stream().map(ItemOpcionDTO::getIdItemOpcion).toList();
             if (!idsActuales.equals(idsEntrantes)) {
-                throw new EntidadEnUsoException("No se puede reordenar los ítems de la opción de respuesta mientras alguna pregunta la use.");
+                throw new EntidadEnUsoException("La opción de respuesta está siendo usada por preguntas: "
+                        + "no se pueden reordenar sus ítems.");
             }
         }
 
@@ -122,20 +142,35 @@ public class GestorOpcionesDeRespuestas {
 
         opcionDeRespuestaDAO.modificar(opcion);
         gestorDeAuditoria.registrar(idUsuario, "MODIFICACION", "OpcionDeRespuesta", idOpcionDeRespuesta);
+        return aDTO(opcion);
     }
 
     /**
      * Sobre la Baja logica: deja de ofrecerse para preguntas nuevas. No se permite si hay preguntas activas que la usan.
+     *
+     * @throws RecursoNoEncontradoException si no existe o ya estaba dada de baja
+     * @throws EntidadEnUsoException        si hay preguntas activas que la usan (CU031 2.A)
      */
     @Transactional
     public void bajaOpcion(int idOpcionDeRespuesta, int idUsuario) {
-        OpcionDeRespuesta opcion = obtenerOpcionDeRespuesta(idOpcionDeRespuesta);
+        OpcionDeRespuesta opcion = opcionActiva(idOpcionDeRespuesta);
         if (opcionDeRespuestaDAO.contarPreguntasActivas(idOpcionDeRespuesta) > 0) {
-            throw new EntidadEnUsoException("No se puede eliminar una opción de respuesta mientras es utilizada");
+            throw new EntidadEnUsoException("La opción de respuesta " + opcion.getNombre()
+                    + " está siendo usada en la base de datos y no puede eliminarse");
         }
         opcion.setEstaActiva(false);
         opcionDeRespuestaDAO.modificar(opcion);
         gestorDeAuditoria.registrar(idUsuario, "BAJA", "OpcionDeRespuesta", idOpcionDeRespuesta);
+    }
+
+    /** Para el usuario, una opción dada de baja ya no existe (igual que en puestos, competencias y factores). */
+    private OpcionDeRespuesta opcionActiva(int idOpcionDeRespuesta) {
+        OpcionDeRespuesta opcion = obtenerOpcionDeRespuesta(idOpcionDeRespuesta);
+        if (!opcion.isEstaActiva()) {
+            throw new RecursoNoEncontradoException("La opción de respuesta " + idOpcionDeRespuesta
+                    + " está dada de baja");
+        }
+        return opcion;
     }
 
 

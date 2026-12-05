@@ -6,6 +6,7 @@ import com.prueba.pruebatp.DTO.ResultadoImportacionDTO;
 import com.prueba.pruebatp.domain.Candidato;
 import com.prueba.pruebatp.domain.Usuario;
 import com.prueba.pruebatp.exception.ArchivoInvalidoException;
+import com.prueba.pruebatp.exception.RecursoNoEncontradoException;
 import com.prueba.pruebatp.exception.ValidacionNegocioException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -51,9 +52,10 @@ public class GestorDeCandidatos {
     }
 
     @Transactional(readOnly = true)
+    /** @throws RecursoNoEncontradoException si no existe un candidato con ese legajo */
     public Candidato obtenerCandidato(int legajo) {
         return candidatoDAO.buscarPorLegajo(legajo)
-                .orElseThrow(() -> new ValidacionNegocioException("No existe el candidato " + legajo));
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el candidato " + legajo));
     }
 
     /** Los filtros vacíos ("") no filtran */
@@ -95,7 +97,10 @@ public class GestorDeCandidatos {
             if (!linea.isBlank()) {
                 try {
                     importarFila(FilaCandidato.desde(linea), idUsuario, resultado);
-                } catch (IllegalArgumentException e) {
+                } catch (IllegalArgumentException | ValidacionNegocioException e) {
+                    // Error de una fila: se informa en el resultado y se sigue con las demás.
+                    // IllegalArgumentException: formato de la fila (FilaCandidato.desde).
+                    // ValidacionNegocioException: regla de negocio (documento de otra persona, en importarFila).
                     resultado.getErrores().add("Fila " + (i + 1) + ": " + e.getMessage());
                 }
             }
