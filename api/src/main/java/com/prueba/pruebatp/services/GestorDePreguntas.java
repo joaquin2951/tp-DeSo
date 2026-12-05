@@ -13,7 +13,9 @@ import com.prueba.pruebatp.domain.ItemOpcion;
 import com.prueba.pruebatp.domain.Opcion;
 import com.prueba.pruebatp.domain.OpcionDeRespuesta;
 import com.prueba.pruebatp.domain.Pregunta;
-import com.prueba.pruebatp.enums.ResultadoAltaPregunta;
+import com.prueba.pruebatp.exception.DatoDuplicadoException;
+import com.prueba.pruebatp.exception.RecursoNoEncontradoException;
+import com.prueba.pruebatp.exception.ValidacionNegocioException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -78,7 +80,13 @@ public class GestorDePreguntas {
     /** codigoCompetencia y codigoFactor en null no filtran; nombre "" no filtra. */
     @Transactional(readOnly = true)
     public List<PreguntaDTO> buscarPreguntas(Integer codigoCompetencia, Integer codigoFactor, String nombre) {
-        return preguntaDAO.buscarPorFiltros(codigoCompetencia, codigoFactor, nombre == null ? "" : nombre).stream()
+        boolean sinNombre = nombre == null || nombre.isBlank();
+        if(codigoCompetencia == null && codigoFactor == null && sinNombre){
+            throw new ValidacionNegocioException("Búsqueda sin ningún criterio");
+        }
+
+        String filtroNombre = sinNombre ? "" : nombre.trim();
+        return preguntaDAO.buscarPorFiltros(codigoCompetencia, codigoFactor, filtroNombre).stream()
                 .map(this::aDTO)
                 .toList();
     }
@@ -90,18 +98,18 @@ public class GestorDePreguntas {
 
 
     @Transactional
-    public ResultadoAltaPregunta altaPregunta(String nombre, String pregunta, String descripcion,
+    public void altaPregunta(String nombre, String pregunta, String descripcion,
                                               int codigoFactor, int idOpcionDeRespuesta,
                                               List<OpcionDTO> opciones, int idUsuario) {
         if (!validarPonderaciones(opciones)) {
-            return ResultadoAltaPregunta.PONDERACIONES_INVALIDAS;
+            throw new ValidacionNegocioException("Las opciones no coinciden con las de la pregunta");
         }
 
         Factor factor = gestorDeFactores.obtenerFactor(codigoFactor);
 
         if (preguntaDAO.existePorNombreEnFactor(nombre, codigoFactor)
                 || preguntaDAO.existePorPreguntaEnFactor(pregunta, codigoFactor)) {
-            return ResultadoAltaPregunta.PREGUNTA_DUPLICADA;
+            throw new DatoDuplicadoException("La pregunta esta duplicada");
         }
 
         OpcionDeRespuesta opcionDeRespuesta = gestorOpcionesDeRespuestas.obtenerOpcionDeRespuesta(idOpcionDeRespuesta);
@@ -118,7 +126,7 @@ public class GestorDePreguntas {
 
         preguntaDAO.guardar(nueva); // persiste la pregunta y sus opciones (composición)
         gestorDeAuditoria.registrar(idUsuario, "ALTA", "Pregunta", nueva.getIdPregunta());
-        return ResultadoAltaPregunta.OK;
+
     }
 
 
@@ -128,23 +136,23 @@ public class GestorDePreguntas {
      * las respuestas de cuestionarios ya contestados) y se crean las nuevas.
      */
     @Transactional
-    public ResultadoAltaPregunta modificarPregunta(int idPregunta, String nombre, String pregunta, String descripcion,
+    public void modificarPregunta(int idPregunta, String nombre, String pregunta, String descripcion,
                                                    int idOpcionDeRespuesta, List<OpcionDTO> opciones,
                                                    int idUsuario) {
         if (!validarPonderaciones(opciones)) {
-            return ResultadoAltaPregunta.PONDERACIONES_INVALIDAS;
+            throw new ValidacionNegocioException("Las opciones no coinciden con las de la pregunta");
         }
 
         Pregunta entidad = preguntaDAO.findById(idPregunta)
-                .orElseThrow(() -> new IllegalArgumentException("No existe la pregunta " + idPregunta));
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la pregunta " + idPregunta));
         if (!entidad.isEstaActiva()) {
-            throw new IllegalArgumentException("La pregunta " + idPregunta + " está dada de baja");
+            throw new RecursoNoEncontradoException("La pregunta " + idPregunta + " está dada de baja");
         }
 
         int codigoFactor = entidad.getFactor().getCodigo();
         if (preguntaDAO.existeOtraPorNombreEnFactor(nombre, codigoFactor, idPregunta)
                 || preguntaDAO.existeOtraPorPreguntaEnFactor(pregunta, codigoFactor, idPregunta)) {
-            return ResultadoAltaPregunta.PREGUNTA_DUPLICADA;
+            throw new DatoDuplicadoException("La pregunta esta duplicada");
         }
 
         OpcionDeRespuesta conjunto = gestorOpcionesDeRespuestas.obtenerOpcionDeRespuesta(idOpcionDeRespuesta);
@@ -183,7 +191,7 @@ public class GestorDePreguntas {
 
         preguntaDAO.modificar(entidad);
         gestorDeAuditoria.registrar(idUsuario, "MODIFICACION", "Pregunta", idPregunta);
-        return ResultadoAltaPregunta.OK;
+
     }
 
 
@@ -191,7 +199,7 @@ public class GestorDePreguntas {
     @Transactional
     public void bajaPregunta(int idPregunta, int idUsuario) {
         Pregunta pregunta = preguntaDAO.findById(idPregunta)
-                .orElseThrow(() -> new IllegalArgumentException("No existe la pregunta " + idPregunta));
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la pregunta " + idPregunta));
         pregunta.setEstaActiva(false);
         preguntaDAO.modificar(pregunta);
         gestorDeAuditoria.registrar(idUsuario, "BAJA", "Pregunta", idPregunta);
