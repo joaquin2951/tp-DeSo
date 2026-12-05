@@ -56,10 +56,14 @@ public class GestorDeCompetencias {
         return aDTO(nueva);
     }
 
+    /**
+     * @throws RecursoNoEncontradoException si no existe o está dada de baja
+     * @throws DatoDuplicadoException       si otra competencia activa ya tiene ese nombre
+     */
     @Transactional
     public CompetenciaDTO modificarCompetencia(int codigo, String nombre, String descripcion,
                                                TipoCompetencia tipo, int idUsuario) {
-        Competencia competencia = obtener(codigo);
+        Competencia competencia = competenciaActiva(codigo);
         if (competenciaDAO.existeNombreActivo(nombre, codigo)) {
             throw new DatoDuplicadoException("Ya existe una competencia activa con ese nombre.");
         }
@@ -71,10 +75,15 @@ public class GestorDeCompetencias {
         return aDTO(competencia);
     }
 
-    /** Baja lógica. No se permite si la competencia tiene factores activos o la requiere algún puesto activo. */
+    /**
+     * Baja lógica. No se permite si la competencia tiene factores activos o la requiere algún puesto activo.
+     *
+     * @throws RecursoNoEncontradoException si no existe o ya estaba dada de baja
+     * @throws EntidadEnUsoException        si tiene factores activos o la requiere un puesto activo
+     */
     @Transactional
     public void bajaCompetencia(int codigo, int idUsuario) {
-        Competencia competencia = obtener(codigo);
+        Competencia competencia = competenciaActiva(codigo);
         //en uso si tiene factores asociados o está asociada a un puesto
         if (competenciaDAO.contarFactoresActivos(codigo) > 0
                 || competenciaDAO.contarPuestosActivosQueLaRequieren(codigo) > 0) {
@@ -86,20 +95,30 @@ public class GestorDeCompetencias {
         gestorDeAuditoria.registrar(idUsuario, "BAJA", "Competencia", competencia.getIdCompetencia());
     }
 
-    /** Se usa entre gestores. */
+    
     @Transactional(readOnly = true)
     Competencia obtenerCompetencia(int codigo) {
         return obtener(codigo);
     }
 
+    /** Una competencia activa, para cargar el formulario de modificación. */
     @Transactional(readOnly = true)
     public CompetenciaDTO obtenerCompetenciaDTO(int codigo) {
-        return aDTO(obtener(codigo));
+        return aDTO(competenciaActiva(codigo));
     }
 
     private Competencia obtener(int codigo) {
         return competenciaDAO.buscarPorCodigo(codigo)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la competencia " + codigo));
+    }
+
+    /** Para el usuario, una competencia dada de baja ya no existe (igual que en puestos y factores). */
+    private Competencia competenciaActiva(int codigo) {
+        Competencia competencia = obtener(codigo);
+        if (!competencia.isEstaActivo()) {
+            throw new RecursoNoEncontradoException("La competencia " + codigo + " está dada de baja");
+        }
+        return competencia;
     }
 
     private CompetenciaDTO aDTO(Competencia c) {
