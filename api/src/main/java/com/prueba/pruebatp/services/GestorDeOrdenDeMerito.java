@@ -4,6 +4,7 @@ import com.prueba.pruebatp.DAO.ICuestionarioDAO;
 import com.prueba.pruebatp.DAO.IEvaluacionDAO;
 import com.prueba.pruebatp.DAO.IRespuestaCandidatoDAO;
 import com.prueba.pruebatp.DAO.IResultadoCompetenciaDAO;
+import com.prueba.pruebatp.DTO.ArchivoGenerado;
 import com.prueba.pruebatp.DTO.EvaluacionDTO;
 import com.prueba.pruebatp.DTO.LineaOrdenDeMeritoDTO;
 import com.prueba.pruebatp.DTO.OrdenDeMeritoDTO;
@@ -18,6 +19,8 @@ import com.prueba.pruebatp.domain.ReporteOrdenDeMerito;
 import com.prueba.pruebatp.domain.RespuestaCandidato;
 import com.prueba.pruebatp.domain.ResultadoCompetencia;
 import com.prueba.pruebatp.enums.EstadoCuestionario;
+import com.prueba.pruebatp.exception.RecursoNoEncontradoException;
+import com.prueba.pruebatp.exception.ValidacionNegocioException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,10 +29,13 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
-/*Emitir Orden de Mérito. */
+/**
+ * Emitir Orden de Merito
+ */
 @Service
 public class GestorDeOrdenDeMerito {
 
@@ -86,8 +92,13 @@ public class GestorDeOrdenDeMerito {
 
     // evaluaciones del puesto
 
+    /**
+     * Evaluaciones del puesto, con la cantidad de cuestionarios de cada una. Arroja
+     * @throws RecursoNoEncontradoException si no existe el puesto
+     */
     @Transactional(readOnly = true)
     public List<EvaluacionDTO> seleccionarEvaluaciones(int codigoPuesto) {
+        gestorDePuestos.buscarPuestoPorCodigo(codigoPuesto); // 404 si no existe, en lugar de una lista vacía
         List<EvaluacionDTO> evaluaciones = new ArrayList<>();
         for (Evaluacion e : evaluacionDAO.buscarPorPuesto(codigoPuesto)) {
             int cantidad = cuestionarioDAO.buscarPorEvaluacion(e.getIdEvaluacion()).size();
@@ -101,13 +112,16 @@ public class GestorDeOrdenDeMerito {
 
     /**
      * Un cuestionario COMPLETO es Aprobado si el puntaje de cada competencia del puesto alcanza el puntaje mínimo
-     * pedido; si no, No Aprobado. El puntaje final (0 a 100) es el promedio, entre las competencias del puesto, de
-     * lo obtenido sobre lo máximo posible de cada competencia. Aprobados y No Aprobados se ordenan por puntaje final
-     * descendente; el resto de los cuestionarios se agrupa por estado.
+     * pedido; si no, No Aprobado. Tiran:
+     * @param codigoPuesto  puesto del orden de mérito
+     * @param idsEvaluacion evaluaciones elegidas; tienen que ser del puesto (los repetidos se cuentan una vez)
+     * @throws RecursoNoEncontradoException si no existe el puesto o alguna evaluación
+     * @throws ValidacionNegocioException   si no se eligió ninguna evaluación o alguna es de otro puesto
      */
     @Transactional(readOnly = true)
-    public OrdenDeMeritoDTO generarOrdenDeMerito(int codigoPuesto, List<EvaluacionDTO> evaluaciones) {
+    public OrdenDeMeritoDTO generarOrdenDeMerito(int codigoPuesto, List<Integer> idsEvaluacion) {
         Puesto puesto = gestorDePuestos.buscarPuestoPorCodigo(codigoPuesto);
+        List<Evaluacion> evaluaciones = evaluacionesDelPuesto(puesto, idsEvaluacion);
 
         List<LineaOrdenDeMeritoDTO> aprobados = new ArrayList<>();
         List<LineaOrdenDeMeritoDTO> noAprobados = new ArrayList<>();
@@ -115,7 +129,7 @@ public class GestorDeOrdenDeMerito {
         List<String> nombresEvaluaciones = new ArrayList<>();
         int postulantes = 0;
 
-        for (EvaluacionDTO evaluacion : evaluaciones) {
+        for (Evaluacion evaluacion : evaluaciones) {
             nombresEvaluaciones.add("Evaluación " + evaluacion.getNroEvaluacion() + " - "
                     + evaluacion.getFechaCreacion().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
 
@@ -153,9 +167,35 @@ public class GestorDeOrdenDeMerito {
 
     // impresión
 
-    public void imprimirOrdenDeMerito(OrdenDeMeritoDTO orden) {
-        Reportable reporte = new ReporteOrdenDeMerito(orden);
-        reporte.emitirReporte();
+    /**
+     * El orden de mérito como página HTML imprimible, para descargar.
+     * El gestor trabaja con la interfaz {@link Reportable}; la página la arma {@link ReporteOrdenDeMerito} con el
+     * método plantilla de {@link com.prueba.pruebatp.domain.ReporteHtml}. Tira:
+     * @throws RecursoNoEncontradoException si no existe el puesto o alguna evaluación
+     * @throws ValidacionNegocioException   si no se eligió ninguna evaluación o alguna es de otro puesto
+     */
+    @Transactional(readOnly = true)
+    public ArchivoGenerado emitirOrdenDeMerito(int codigoPuesto, List<Integer> idsEvaluacion) {
+        Reportable reporte = new ReporteOrdenDeMerito(generarOrdenDeMerito(codigoPuesto, idsEvaluacion));
+        return reporte.emitirReporte();
+    }
+
+    /** Busca las evaluaciones elegidas y controla que sean del puesto. */
+    private List<Evaluacion> evaluacionesDelPuesto(Puesto puesto, List<Integer> idsEvaluacion) {
+        if (idsEvaluacion == null || idsEvaluacion.isEmpty()) {
+            throw new ValidacionNegocioException("Seleccione al menos una evaluación");
+        }
+        List<Evaluacion> evaluaciones = new ArrayList<>();
+        for (int id : new LinkedHashSet<>(idsEvaluacion)) {
+            Evaluacion evaluacion = evaluacionDAO.findById(id)
+                    .orElseThrow(() -> new RecursoNoEncontradoException("No existe la evaluación " + id));
+            if (evaluacion.getPuesto().getCodigo() != puesto.getCodigo()) {
+                throw new ValidacionNegocioException("La evaluación " + evaluacion.getNroEvaluacion()
+                        + " no corresponde al puesto " + puesto.getNombre());
+            }
+            evaluaciones.add(evaluacion);
+        }
+        return evaluaciones;
     }
 
     private void asignarPosiciones(List<LineaOrdenDeMeritoDTO> lineas) {
