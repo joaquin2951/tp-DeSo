@@ -7,7 +7,6 @@ import com.prueba.pruebatp.DTO.PuestoDTO;
 import com.prueba.pruebatp.domain.Competencia;
 import com.prueba.pruebatp.domain.Puesto;
 import com.prueba.pruebatp.domain.PuestoCompetencia;
-import com.prueba.pruebatp.enums.ResultadoABM;
 import com.prueba.pruebatp.exception.DatoDuplicadoException;
 import com.prueba.pruebatp.exception.EntidadEnUsoException;
 import com.prueba.pruebatp.exception.RecursoNoEncontradoException;

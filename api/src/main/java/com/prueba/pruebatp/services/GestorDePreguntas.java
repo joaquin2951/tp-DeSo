@@ -27,6 +27,9 @@ import java.util.List;
 public class GestorDePreguntas {
 
     private static final double SUMA_PONDERACIONES = 10.0;
+    // Mensajes del CU020 (los mismos que la versión de escritorio)
+    private static final String MSG020_05 = "Las ponderaciones deben ser positivas o cero y su suma debe ser igual a 10.";
+    private static final String MSG020_06 = "Debe ingresar al menos un criterio de búsqueda.";
     private static final double TOLERANCIA = 1e-6;
 
     private final IPreguntaDAO preguntaDAO;
@@ -77,14 +80,17 @@ public class GestorDePreguntas {
                 .toList();
     }
 
-    /** codigoCompetencia y codigoFactor en null no filtran; nombre "" no filtra. */
+    /**
+     * codigoCompetencia y codigoFactor en null no filtran; nombre vacío no filtra. Hace falta al menos un criterio.
+     *
+     * @throws ValidacionNegocioException si no viene ningún criterio (MSG020_06)
+     */
     @Transactional(readOnly = true)
     public List<PreguntaDTO> buscarPreguntas(Integer codigoCompetencia, Integer codigoFactor, String nombre) {
         boolean sinNombre = nombre == null || nombre.isBlank();
-        if(codigoCompetencia == null && codigoFactor == null && sinNombre){
-            throw new ValidacionNegocioException("Búsqueda sin ningún criterio");
+        if (codigoCompetencia == null && codigoFactor == null && sinNombre) {
+            throw new ValidacionNegocioException(MSG020_06);
         }
-
         String filtroNombre = sinNombre ? "" : nombre.trim();
         return preguntaDAO.buscarPorFiltros(codigoCompetencia, codigoFactor, filtroNombre).stream()
                 .map(this::aDTO)
@@ -97,36 +103,48 @@ public class GestorDePreguntas {
     }
 
 
+    /**
+     * CU020 - Alta de pregunta.
+     *
+     * @return la pregunta creada
+     * @throws ValidacionNegocioException   si las ponderaciones no son válidas (MSG020_05), el factor o la opción de
+     *                                      respuesta están dados de baja, o un ítem no es de la opción elegida
+     * @throws RecursoNoEncontradoException si no existe el factor o la opción de respuesta
+     * @throws DatoDuplicadoException       si ya hay una pregunta con ese nombre o ese texto en el factor (MSG020_03)
+     */
     @Transactional
-    public void altaPregunta(String nombre, String pregunta, String descripcion,
-                                              int codigoFactor, int idOpcionDeRespuesta,
-                                              List<OpcionDTO> opciones, int idUsuario) {
+    public PreguntaDTO altaPregunta(String nombre, String pregunta, String descripcion,
+                                    int codigoFactor, int idOpcionDeRespuesta,
+                                    List<OpcionDTO> opciones, int idUsuario) {
         if (!validarPonderaciones(opciones)) {
-            throw new ValidacionNegocioException("Las opciones no coinciden con las de la pregunta");
+            throw new ValidacionNegocioException(MSG020_05);
         }
 
         Factor factor = gestorDeFactores.obtenerFactor(codigoFactor);
+        if (!factor.isEstaActivo()) {
+            throw new ValidacionNegocioException("El factor " + factor.getNombre() + " está dado de baja");
+        }
 
         if (preguntaDAO.existePorNombreEnFactor(nombre, codigoFactor)
                 || preguntaDAO.existePorPreguntaEnFactor(pregunta, codigoFactor)) {
-            throw new DatoDuplicadoException("La pregunta esta duplicada");
+            throw new DatoDuplicadoException(mensajePreguntaDuplicada(factor));
         }
 
-        OpcionDeRespuesta opcionDeRespuesta = gestorOpcionesDeRespuestas.obtenerOpcionDeRespuesta(idOpcionDeRespuesta);
+        OpcionDeRespuesta opcionDeRespuesta = opcionDeRespuestaActiva(idOpcionDeRespuesta);
 
         Pregunta nueva = new Pregunta(nombre, pregunta, descripcion, factor);
         for (OpcionDTO dto : opciones) {
             ItemOpcion item = opcionDeRespuesta.getItems().stream()
                     .filter(i -> i.getIdItemOpcion() == dto.getIdItemOpcion())
                     .findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException(
+                    .orElseThrow(() -> new ValidacionNegocioException(
                             "El ítem " + dto.getIdItemOpcion() + " no pertenece a la opción de respuesta seleccionada"));
             new Opcion(nueva, item, dto.getPonderacion()); // se agrega a la pregunta
         }
 
         preguntaDAO.guardar(nueva); // persiste la pregunta y sus opciones (composición)
         gestorDeAuditoria.registrar(idUsuario, "ALTA", "Pregunta", nueva.getIdPregunta());
-
+        return aDTO(nueva);
     }
 
 
@@ -134,25 +152,26 @@ public class GestorDePreguntas {
      * La competencia y el factor de una pregunta no se modifican. Si se mantiene la misma opción de respuesta, se
      * actualizan las ponderaciones en el lugar. Si se elige otra, las opciones anteriores se dan de baja (quedan para
      * las respuestas de cuestionarios ya contestados) y se crean las nuevas.
+     *
+     * @return la pregunta modificada
+     * @throws RecursoNoEncontradoException si no existe o está dada de baja, o no existe la opción de respuesta
+     * @throws ValidacionNegocioException   si las ponderaciones no son válidas (MSG020_05), la opción de respuesta
+     *                                      nueva está dada de baja, o las opciones no corresponden a la pregunta
+     * @throws DatoDuplicadoException       si otra pregunta del factor ya tiene ese nombre o ese texto (MSG020_03)
      */
     @Transactional
-    public void modificarPregunta(int idPregunta, String nombre, String pregunta, String descripcion,
-                                                   int idOpcionDeRespuesta, List<OpcionDTO> opciones,
-                                                   int idUsuario) {
+    public PreguntaDTO modificarPregunta(int idPregunta, String nombre, String pregunta, String descripcion,
+                                        int idOpcionDeRespuesta, List<OpcionDTO> opciones, int idUsuario) {
         if (!validarPonderaciones(opciones)) {
-            throw new ValidacionNegocioException("Las opciones no coinciden con las de la pregunta");
+            throw new ValidacionNegocioException(MSG020_05);
         }
 
-        Pregunta entidad = preguntaDAO.findById(idPregunta)
-                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la pregunta " + idPregunta));
-        if (!entidad.isEstaActiva()) {
-            throw new RecursoNoEncontradoException("La pregunta " + idPregunta + " está dada de baja");
-        }
+        Pregunta entidad = preguntaActiva(idPregunta);
 
         int codigoFactor = entidad.getFactor().getCodigo();
         if (preguntaDAO.existeOtraPorNombreEnFactor(nombre, codigoFactor, idPregunta)
                 || preguntaDAO.existeOtraPorPreguntaEnFactor(pregunta, codigoFactor, idPregunta)) {
-            throw new DatoDuplicadoException("La pregunta esta duplicada");
+            throw new DatoDuplicadoException(mensajePreguntaDuplicada(entidad.getFactor()));
         }
 
         OpcionDeRespuesta conjunto = gestorOpcionesDeRespuestas.obtenerOpcionDeRespuesta(idOpcionDeRespuesta);
@@ -167,23 +186,27 @@ public class GestorDePreguntas {
 
         if (mismoConjunto) {
             if (opciones.size() != vigentes.size()) {
-                throw new IllegalArgumentException("Las opciones no coinciden con las de la pregunta");
+                throw new ValidacionNegocioException("Las opciones no coinciden con las de la pregunta");
             }
             for (Opcion existente : vigentes) {
                 OpcionDTO dto = opciones.stream()
                         .filter(d -> d.getIdItemOpcion() == existente.getItemOpcion().getIdItemOpcion())
                         .findFirst()
-                        .orElseThrow(() -> new IllegalArgumentException(
+                        .orElseThrow(() -> new ValidacionNegocioException(
                                 "Falta la ponderación del ítem " + existente.getItemOpcion().getIdItemOpcion()));
                 existente.setPonderacion(dto.getPonderacion());
             }
         } else {
+            // se cambia a otra opción de respuesta: tiene que estar activa (la actual puede seguir aunque no lo esté)
+            if (!conjunto.isEstaActiva()) {
+                throw new ValidacionNegocioException(mensajeOpcionDadaDeBaja(conjunto));
+            }
             vigentes.forEach(o -> o.setEstaActiva(false));
             for (OpcionDTO dto : opciones) {
                 ItemOpcion item = conjunto.getItems().stream()
                         .filter(i -> i.getIdItemOpcion() == dto.getIdItemOpcion())
                         .findFirst()
-                        .orElseThrow(() -> new IllegalArgumentException(
+                        .orElseThrow(() -> new ValidacionNegocioException(
                                 "El ítem " + dto.getIdItemOpcion() + " no pertenece a la opción de respuesta seleccionada"));
                 new Opcion(entidad, item, dto.getPonderacion()); // se agrega a la pregunta
             }
@@ -191,18 +214,50 @@ public class GestorDePreguntas {
 
         preguntaDAO.modificar(entidad);
         gestorDeAuditoria.registrar(idUsuario, "MODIFICACION", "Pregunta", idPregunta);
-
+        return aDTO(entidad);
     }
 
 
-    /** Baja lógica: la pregunta deja de estar activa pero se conserva para los cuestionarios ya armados */
+    /**
+     * Baja lógica: la pregunta deja de estar activa pero se conserva para los cuestionarios ya armados.
+     *
+     * @throws RecursoNoEncontradoException si no existe o ya estaba dada de baja
+     */
     @Transactional
     public void bajaPregunta(int idPregunta, int idUsuario) {
-        Pregunta pregunta = preguntaDAO.findById(idPregunta)
-                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la pregunta " + idPregunta));
+        Pregunta pregunta = preguntaActiva(idPregunta);
         pregunta.setEstaActiva(false);
         preguntaDAO.modificar(pregunta);
         gestorDeAuditoria.registrar(idUsuario, "BAJA", "Pregunta", idPregunta);
+    }
+
+    /** Para el usuario, una pregunta dada de baja ya no existe (igual que en los demás ABM). */
+    private Pregunta preguntaActiva(int idPregunta) {
+        Pregunta pregunta = preguntaDAO.findById(idPregunta)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la pregunta " + idPregunta));
+        if (!pregunta.isEstaActiva()) {
+            throw new RecursoNoEncontradoException("La pregunta " + idPregunta + " está dada de baja");
+        }
+        return pregunta;
+    }
+
+    /** En la web no hay un combo que filtre las opciones activas: lo controla el gestor. */
+    private OpcionDeRespuesta opcionDeRespuestaActiva(int idOpcionDeRespuesta) {
+        OpcionDeRespuesta opcion = gestorOpcionesDeRespuestas.obtenerOpcionDeRespuesta(idOpcionDeRespuesta);
+        if (!opcion.isEstaActiva()) {
+            throw new ValidacionNegocioException(mensajeOpcionDadaDeBaja(opcion));
+        }
+        return opcion;
+    }
+
+    private static String mensajeOpcionDadaDeBaja(OpcionDeRespuesta opcion) {
+        return "La opción de respuesta " + opcion.getNombre() + " está dada de baja";
+    }
+
+    /** MSG020_03 */
+    private static String mensajePreguntaDuplicada(Factor factor) {
+        return "La pregunta realizada ya existe para la competencia " + factor.getCompetencia().getNombre()
+                + " y el factor " + factor.getNombre() + ".";
     }
 
     // Mínimo 2 opciones, cada ponderación >= 0 (null = inválida) y suma exactamente 10
