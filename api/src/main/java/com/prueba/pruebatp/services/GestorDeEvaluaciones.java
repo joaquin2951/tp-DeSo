@@ -19,6 +19,7 @@ import com.prueba.pruebatp.domain.Puesto;
 import com.prueba.pruebatp.domain.PuestoCompetencia;
 import com.prueba.pruebatp.domain.Usuario;
 import com.prueba.pruebatp.enums.EstadoCuestionario;
+import com.prueba.pruebatp.exception.ValidacionNegocioException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -158,12 +159,21 @@ public class GestorDeEvaluaciones {
     @Transactional
     public void generarEvaluacion(List<ClavesCandidatoDTO> claves, int codigoPuesto, int idUsuario) {
         Puesto puesto = gestorDePuestos.buscarPuestoPorCodigo(codigoPuesto);
+
+        if (!verificarCompetenciasEvaluables(codigoPuesto).isEmpty()) {
+            throw new ValidacionNegocioException("El puesto tiene competencias que no pueden ser evaluadas.");
+        }
+
         List<Evaluacion> evaluacionesPrevias = evaluacionDAO.buscarPorPuesto(codigoPuesto);
         ConfiguracionSistema configuracion = configuracionDAO.obtener();
 
         Evaluacion evaluacion = new Evaluacion(evaluacionesPrevias.size() + 1, puesto);
 
         for (ClavesCandidatoDTO clave : claves) {
+            if (cuestionarioDAO.buscarActivoPorCandidato(clave.getNroCandidato()).isPresent()) {
+                throw new ValidacionNegocioException("El candidato " + clave.getNroCandidato() + " ya tiene un cuestionario activo.");
+            }
+
             Candidato candidato = gestorDeCandidatos.obtenerCandidato(clave.getNroCandidato());
             new Cuestionario(clave.getClaveAcceso(), EstadoCuestionario.ACTIVO, candidato, evaluacion,
                     configuracion.getAccesosPermitidos(), configuracion.getTiempoMaximoCuestionarioMinutos());
