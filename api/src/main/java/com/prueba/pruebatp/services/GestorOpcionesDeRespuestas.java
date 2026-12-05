@@ -22,8 +22,6 @@ import java.util.Set;
 
 /**
  * Gestión de opciones de respuesta
- * Mientras alguna pregunta use los ítems de una opción de respuesta, solo se pueden editar sus textos:
- * agregar, quitar o reordenar ítems dejaría inconsistentes las ponderaciones de esas preguntas.
  */
 @Service
 public class GestorOpcionesDeRespuestas {
@@ -42,10 +40,14 @@ public class GestorOpcionesDeRespuestas {
 
     //consultas
 
-    /** nombre "" devuelve todas (activas e inactivas) */
+    /**
+     * Una opción de respuesta activa con sus ítems, para cargar el formulario de modificación.
+     *
+     * @throws RecursoNoEncontradoException si no existe o está dada de baja
+     */
     @Transactional(readOnly = true)
-    public List<OpcionDeRespuesta> buscarOpciones(String nombre) {
-        return opcionDeRespuestaDAO.buscarPorNombre(nombre);
+    public OpcionDeRespuestaDTO obtenerOpcionDTO(int idOpcionDeRespuesta) {
+        return aDTO(opcionActiva(idOpcionDeRespuesta));
     }
 
     /**
@@ -149,8 +151,8 @@ public class GestorOpcionesDeRespuestas {
      * Sobre la Baja logica: deja de ofrecerse para preguntas nuevas. No se permite si hay preguntas activas que la usan.
      *
      * @throws RecursoNoEncontradoException si no existe o ya estaba dada de baja
-     * @throws EntidadEnUsoException        si hay preguntas activas que la usan (CU031 2.A)
-     */
+     * @throws EntidadEnUsoException        si hay preguntas activas que la usan
+    */
     @Transactional
     public void bajaOpcion(int idOpcionDeRespuesta, int idUsuario) {
         OpcionDeRespuesta opcion = opcionActiva(idOpcionDeRespuesta);
