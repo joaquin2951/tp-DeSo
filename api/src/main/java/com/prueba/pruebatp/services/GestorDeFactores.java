@@ -24,7 +24,6 @@ import java.util.stream.IntStream;
 @Service
 public class GestorDeFactores {
 
-    // valores de paso para renumerar sin chocar con la restricción de unicidad (competencia, nroOrden)
     private static final int ORDEN_TEMPORAL = 1_000_000;
 
     private final IFactorDAO factorDAO;
@@ -43,29 +42,33 @@ public class GestorDeFactores {
         this.gestorDeAuditoria = gestorDeAuditoria;
     }
 
-    // ---- Consultas entre gestores (sin public: el controller no las ve) ----
 
-    /** Lo usa GestorDePreguntas. */
+    
     @Transactional(readOnly = true)
     Factor obtenerFactor(int codigoFactor) {
         return factorDAO.buscarPorCodigo(codigoFactor)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe el factor " + codigoFactor));
     }
 
-    /** Lo usan GestorDePreguntas, GestorDeCuestionario y GestorDeEvaluaciones. */
+    
     @Transactional(readOnly = true)
     List<Factor> buscarFactoresPorCompetencia(int codigoCompetencia) {
         return factorDAO.buscarPorCompetencia(codigoCompetencia);
     }
 
-    // ---- Para el controller ----
+   
 
-    /** Solo factores activos de competencias activas. Los códigos en 0 no filtran. */
     @Transactional(readOnly = true)
     public List<FactorDTO> buscarFactoresActivos(int codigoCompetencia, int codigoFactor) {
         return factorDAO.buscarActivosPorFiltros(codigoCompetencia, codigoFactor).stream()
                 .map(this::aDTO)
                 .toList();
+    }
+
+    /** Un factor activo, para cargar el formulario de modificación. */
+    @Transactional(readOnly = true)
+    public FactorDTO obtenerFactorDTO(int codigo) {
+        return aDTO(factorActivo(codigo));
     }
 
     /** Números de orden que se pueden elegir: en un alta hay uno más que los factores activos. */
