@@ -1,7 +1,6 @@
 package com.prueba.pruebatp.services;
 
 import com.prueba.pruebatp.DAO.IPuestoDAO;
-import com.prueba.pruebatp.DTO.CompetenciaDTO;
 import com.prueba.pruebatp.DTO.PuestoCompetenciaDTO;
 import com.prueba.pruebatp.DTO.PuestoDTO;
 import com.prueba.pruebatp.domain.Competencia;
@@ -74,21 +73,8 @@ public class GestorDePuestos {
         return puestoDAO.buscarEmpresasActivas();
     }
 
-    @Transactional(readOnly = true)
-    public List<CompetenciaDTO> obtenerCompetencias() {
-        return gestorDeCompetencias.buscarCompetenciasActivas("");
-    }
-
-
     /**
      * Da de alta un puesto con las competencias que requiere y su puntaje mínimo.
-     * @param codigo          código del puesto, único en todo el sistema
-     * @param nombre          nombre, único entre los puestos activos de la empresa
-     * @param descripcion     descripción, opcional
-     * @param empresa         empresa a la que pertenece
-     * @param caracteristicas competencias requeridas y su puntaje mínimo
-     * @param idUsuario       consultor que hace el alta, para la auditoría
-     * @return el puesto creado
      * @throws ValidacionNegocioException   si no tiene competencias, alguna está repetida o dada de baja, o un
      *                                      puntaje mínimo está fuera de 0 a 10
      * @throws RecursoNoEncontradoException si una competencia no existe
@@ -118,14 +104,7 @@ public class GestorDePuestos {
      * Modifica los datos de un puesto y sus competencias requeridas.
      * Si el puesto ya tiene cuestionarios, no se pueden agregar ni quitar competencias, pero sí cambiar sus
      * puntajes mínimos.
-     * @param codigo          código del puesto a modificar (no cambia)
-     * @param nombre          nuevo nombre
-     * @param descripcion     nueva descripción
-     * @param empresa         nueva empresa
-     * @param caracteristicas competencias requeridas y su puntaje mínimo
-     * @param idUsuario       consultor que modifica, para la auditoría
-     * @return el puesto modificado
-     * @throws ValidacionNegocioException   igual que en el alta
+     * @throws ValidacionNegocioException   
      * @throws RecursoNoEncontradoException si el puesto no existe o está dado de baja
      * @throws DatoDuplicadoException       si el nombre ya existe en la misma empresa
      * @throws EntidadEnUsoException        si cambian las competencias y el puesto ya tiene cuestionarios

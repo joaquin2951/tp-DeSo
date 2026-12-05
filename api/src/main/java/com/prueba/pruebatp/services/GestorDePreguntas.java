@@ -1,11 +1,7 @@
 package com.prueba.pruebatp.services;
 
 import com.prueba.pruebatp.DAO.IPreguntaDAO;
-import com.prueba.pruebatp.DTO.CompetenciaDTO;
-import com.prueba.pruebatp.DTO.FactorDTO;
-import com.prueba.pruebatp.DTO.ItemOpcionDTO;
 import com.prueba.pruebatp.DTO.OpcionDTO;
-import com.prueba.pruebatp.DTO.OpcionDeRespuestaDTO;
 import com.prueba.pruebatp.DTO.PreguntaDTO;
 import com.prueba.pruebatp.domain.Competencia;
 import com.prueba.pruebatp.domain.Factor;
@@ -23,66 +19,36 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Comparator;
 import java.util.List;
 
+/**
+ * Gestionar preguntas
+ */
 @Service
 public class GestorDePreguntas {
 
     private static final double SUMA_PONDERACIONES = 10.0;
-    // Mensajes del CU020 (los mismos que la versión de escritorio)
+    
     private static final String MSG020_05 = "Las ponderaciones deben ser positivas o cero y su suma debe ser igual a 10.";
     private static final String MSG020_06 = "Debe ingresar al menos un criterio de búsqueda.";
     private static final double TOLERANCIA = 1e-6;
 
     private final IPreguntaDAO preguntaDAO;
-    private final GestorDeCompetencias gestorDeCompetencias;
     private final GestorDeFactores gestorDeFactores;
     private final GestorOpcionesDeRespuestas gestorOpcionesDeRespuestas;
     private final GestorDeAuditoria gestorDeAuditoria;
 
     @Autowired
     public GestorDePreguntas(IPreguntaDAO preguntaDAO,
-                             GestorDeCompetencias gestorDeCompetencias,
                              GestorDeFactores gestorDeFactores,
                              GestorOpcionesDeRespuestas gestorOpcionesDeRespuestas,
                              GestorDeAuditoria gestorDeAuditoria) {
         this.preguntaDAO = preguntaDAO;
-        this.gestorDeCompetencias = gestorDeCompetencias;
         this.gestorDeFactores = gestorDeFactores;
         this.gestorOpcionesDeRespuestas = gestorOpcionesDeRespuestas;
         this.gestorDeAuditoria = gestorDeAuditoria;
     }
 
-
-    @Transactional(readOnly = true)
-    public List<CompetenciaDTO> obtenerCompetencias() {
-        return gestorDeCompetencias.buscarCompetencias("").stream()
-                .filter(Competencia::isEstaActivo)
-                .map(c -> new CompetenciaDTO(c.getCodigo(), c.getNombre(), c.getDescripcion()))
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public List<FactorDTO> obtenerFactoresPorCompetencia(int codigoCompetencia) {
-        return gestorDeFactores.buscarFactoresPorCompetencia(codigoCompetencia).stream()
-                .filter(Factor::isEstaActivo)
-                .map(f -> new FactorDTO(f.getCodigo(), f.getNombre(), f.getDescripcion(),
-                        f.getCompetencia().getNombre(), f.getCompetencia().getCodigo(), f.getNroOrden()))
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public List<OpcionDeRespuestaDTO> obtenerOpcionesDeRespuesta() {
-        return gestorOpcionesDeRespuestas.buscarOpciones("").stream()
-                .filter(OpcionDeRespuesta::isEstaActiva)
-                .map(o -> new OpcionDeRespuestaDTO(o.getIdOpcionDeRespuesta(), o.getNombre(), o.getDescripcion(),
-                        o.getItems().stream()
-                                .map(i -> new ItemOpcionDTO(i.getIdItemOpcion(), i.getOrdenVisualizacion(), i.getDescripcion()))
-                                .toList()))
-                .toList();
-    }
-
     /**
-     * codigoCompetencia y codigoFactor en null no filtran; nombre vacío no filtra. Hace falta al menos un criterio.
-     *
+     * codigoCompetencia y codigoFactor en null no filtran; nombre vacío no filtra
      * @throws ValidacionNegocioException si no viene ningún criterio (MSG020_06)
      */
     @Transactional(readOnly = true)
@@ -97,15 +63,24 @@ public class GestorDePreguntas {
                 .toList();
     }
 
+    /** Sin {@code public}: lo usan GestorDeEvaluaciones y GestorDeCuestionario, del mismo paquete. */
     @Transactional(readOnly = true)
-    public List<Pregunta> buscarPreguntasPorFactor(int codigoFactor) {
+    List<Pregunta> buscarPreguntasPorFactor(int codigoFactor) {
         return preguntaDAO.buscarPorFactor(codigoFactor);
     }
 
 
     /**
-     * CU020 - Alta de pregunta.
-     *
+     * Una pregunta activa con sus ponderaciones, para cargar el formulario de modificación
+     * @throws RecursoNoEncontradoException si no existe o está dada de baja
+     */
+    @Transactional(readOnly = true)
+    public PreguntaDTO obtenerPregunta(int idPregunta) {
+        return aDTO(preguntaActiva(idPregunta));
+    }
+
+    /**
+     * Alta de pregunta.
      * @return la pregunta creada
      * @throws ValidacionNegocioException   si las ponderaciones no son válidas (MSG020_05), el factor o la opción de
      *                                      respuesta están dados de baja, o un ítem no es de la opción elegida
@@ -152,7 +127,6 @@ public class GestorDePreguntas {
      * La competencia y el factor de una pregunta no se modifican. Si se mantiene la misma opción de respuesta, se
      * actualizan las ponderaciones en el lugar. Si se elige otra, las opciones anteriores se dan de baja (quedan para
      * las respuestas de cuestionarios ya contestados) y se crean las nuevas.
-     *
      * @return la pregunta modificada
      * @throws RecursoNoEncontradoException si no existe o está dada de baja, o no existe la opción de respuesta
      * @throws ValidacionNegocioException   si las ponderaciones no son válidas (MSG020_05), la opción de respuesta
@@ -219,8 +193,7 @@ public class GestorDePreguntas {
 
 
     /**
-     * Baja lógica: la pregunta deja de estar activa pero se conserva para los cuestionarios ya armados.
-     *
+     * Baja lógica: la pregunta deja de estar activa pero se conserva para los cuestionarios ya armados
      * @throws RecursoNoEncontradoException si no existe o ya estaba dada de baja
      */
     @Transactional
@@ -241,7 +214,7 @@ public class GestorDePreguntas {
         return pregunta;
     }
 
-    /** En la web no hay un combo que filtre las opciones activas: lo controla el gestor. */
+    
     private OpcionDeRespuesta opcionDeRespuestaActiva(int idOpcionDeRespuesta) {
         OpcionDeRespuesta opcion = gestorOpcionesDeRespuestas.obtenerOpcionDeRespuesta(idOpcionDeRespuesta);
         if (!opcion.isEstaActiva()) {
@@ -254,7 +227,7 @@ public class GestorDePreguntas {
         return "La opción de respuesta " + opcion.getNombre() + " está dada de baja";
     }
 
-    /** MSG020_03 */
+    
     private static String mensajePreguntaDuplicada(Factor factor) {
         return "La pregunta realizada ya existe para la competencia " + factor.getCompetencia().getNombre()
                 + " y el factor " + factor.getNombre() + ".";
