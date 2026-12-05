@@ -5,7 +5,9 @@ import com.prueba.pruebatp.DTO.ItemOpcionDTO;
 import com.prueba.pruebatp.DTO.OpcionDeRespuestaDTO;
 import com.prueba.pruebatp.domain.ItemOpcion;
 import com.prueba.pruebatp.domain.OpcionDeRespuesta;
-import com.prueba.pruebatp.enums.ResultadoABM;
+import com.prueba.pruebatp.exception.DatoDuplicadoException;
+import com.prueba.pruebatp.exception.EntidadEnUsoException;
+import com.prueba.pruebatp.exception.ValidacionNegocioException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,7 +50,7 @@ public class GestorOpcionesDeRespuestas {
     @Transactional(readOnly = true)
     public OpcionDeRespuesta obtenerOpcionDeRespuesta(int idOpcionDeRespuesta) {
         return opcionDeRespuestaDAO.buscarPorId(idOpcionDeRespuesta)
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new ValidacionNegocioException(
                         "No existe la opción de respuesta " + idOpcionDeRespuesta));
     }
 
@@ -64,10 +66,10 @@ public class GestorOpcionesDeRespuestas {
 
     // alta, modificación y baja
     @Transactional
-    public ResultadoABM altaOpcion(String nombre, String descripcion, List<ItemOpcionDTO> items, int idUsuario) {
+    public void altaOpcion(String nombre, String descripcion, List<ItemOpcionDTO> items, int idUsuario) {
         validarItems(items);
         if (opcionDeRespuestaDAO.existeNombre(nombre)) {
-            return ResultadoABM.NOMBRE_DUPLICADO;
+            throw new DatoDuplicadoException("Ya existe una opción de respuesta con el nombre especificado.");
         }
         OpcionDeRespuesta nueva = new OpcionDeRespuesta(nombre, descripcion);
         int orden = 1;
@@ -76,7 +78,6 @@ public class GestorOpcionesDeRespuestas {
         }
         opcionDeRespuestaDAO.guardar(nueva);
         gestorDeAuditoria.registrar(idUsuario, "ALTA", "OpcionDeRespuesta", nueva.getIdOpcionDeRespuesta());
-        return ResultadoABM.OK;
     }
 
     /**
@@ -85,7 +86,7 @@ public class GestorOpcionesDeRespuestas {
      * Devuelve EN_USO si hay preguntas que usan la opción y se intentó reordenar los ítems.
      */
     @Transactional
-    public ResultadoABM modificarOpcion(int idOpcionDeRespuesta, String descripcion,
+    public void modificarOpcion(int idOpcionDeRespuesta, String descripcion,
                                         List<ItemOpcionDTO> items, int idUsuario) {
         validarItems(items);
         OpcionDeRespuesta opcion = obtenerOpcionDeRespuesta(idOpcionDeRespuesta);
@@ -96,7 +97,7 @@ public class GestorOpcionesDeRespuestas {
         Set<Integer> idsRecibidos = new HashSet<>();
         items.forEach(i -> idsRecibidos.add(i.getIdItemOpcion()));
         if (items.size() != existentes.size() || !idsRecibidos.equals(existentes.keySet())) {
-            throw new IllegalArgumentException("En la modificación no se pueden agregar ni quitar ítems");
+            throw new ValidacionNegocioException("En la modificación no se pueden agregar ni quitar ítems");
         }
 
         boolean bloqueada = opcionDeRespuestaDAO.estaEnUso(idOpcionDeRespuesta);
@@ -106,7 +107,7 @@ public class GestorOpcionesDeRespuestas {
                     .map(ItemOpcion::getIdItemOpcion).toList();
             List<Integer> idsEntrantes = items.stream().map(ItemOpcionDTO::getIdItemOpcion).toList();
             if (!idsActuales.equals(idsEntrantes)) {
-                return ResultadoABM.EN_USO;
+                throw new EntidadEnUsoException("No se puede reordenar los ítems de la opción de respuesta mientras alguna pregunta la use.");
             }
         }
 
@@ -121,37 +122,35 @@ public class GestorOpcionesDeRespuestas {
 
         opcionDeRespuestaDAO.modificar(opcion);
         gestorDeAuditoria.registrar(idUsuario, "MODIFICACION", "OpcionDeRespuesta", idOpcionDeRespuesta);
-        return ResultadoABM.OK;
     }
 
     /**
      * Sobre la Baja logica: deja de ofrecerse para preguntas nuevas. No se permite si hay preguntas activas que la usan.
      */
     @Transactional
-    public ResultadoABM bajaOpcion(int idOpcionDeRespuesta, int idUsuario) {
+    public void bajaOpcion(int idOpcionDeRespuesta, int idUsuario) {
         OpcionDeRespuesta opcion = obtenerOpcionDeRespuesta(idOpcionDeRespuesta);
         if (opcionDeRespuestaDAO.contarPreguntasActivas(idOpcionDeRespuesta) > 0) {
-            return ResultadoABM.EN_USO;
+            throw new EntidadEnUsoException("No se puede eliminar una opción de respuesta mientras es utilizada");
         }
         opcion.setEstaActiva(false);
         opcionDeRespuestaDAO.modificar(opcion);
         gestorDeAuditoria.registrar(idUsuario, "BAJA", "OpcionDeRespuesta", idOpcionDeRespuesta);
-        return ResultadoABM.OK;
     }
 
 
     private void validarItems(List<ItemOpcionDTO> items) {
         if (items == null || items.size() < MINIMO_ITEMS) {
-            throw new IllegalArgumentException("Una opción de respuesta necesita al menos " + MINIMO_ITEMS + " ítems");
+            throw new ValidacionNegocioException("Una opción de respuesta necesita al menos " + MINIMO_ITEMS + " ítems");
         }
         Set<String> descripciones = new HashSet<>();
         for (ItemOpcionDTO i : items) {
             if (i.getDescripcion() == null || i.getDescripcion().isBlank()) {
-                throw new IllegalArgumentException("Todos los ítems deben tener descripción");
+                throw new ValidacionNegocioException("Todos los ítems deben tener descripción");
             }
             if (!descripciones.add(i.getDescripcion().trim().toUpperCase())) {
-                throw new IllegalArgumentException("La descripción del ítem " + i.getDescripcion().trim()
-                        + " está repetida");
+                throw new ValidacionNegocioException("La descripción del ítem ('" + i.getDescripcion().trim()
+                        + "') está repetida");
             }
         }
     }
