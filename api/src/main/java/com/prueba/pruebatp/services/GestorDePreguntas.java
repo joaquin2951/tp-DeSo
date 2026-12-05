@@ -80,7 +80,13 @@ public class GestorDePreguntas {
     /** codigoCompetencia y codigoFactor en null no filtran; nombre "" no filtra. */
     @Transactional(readOnly = true)
     public List<PreguntaDTO> buscarPreguntas(Integer codigoCompetencia, Integer codigoFactor, String nombre) {
-        return preguntaDAO.buscarPorFiltros(codigoCompetencia, codigoFactor, nombre == null ? "" : nombre).stream()
+        boolean sinNombre = nombre == null || nombre.isBlank();
+        if(codigoCompetencia == null && codigoFactor == null && sinNombre){
+            throw new ValidacionNegocioException("Búsqueda sin ningún criterio");
+        }
+
+        String filtroNombre = sinNombre ? "" : nombre.trim();
+        return preguntaDAO.buscarPorFiltros(codigoCompetencia, codigoFactor, filtroNombre).stream()
                 .map(this::aDTO)
                 .toList();
     }
