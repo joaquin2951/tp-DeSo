@@ -12,14 +12,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -29,7 +26,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.DoubleConsumer;
 
 @Service
 public class GestorDeCandidatos {
@@ -68,15 +64,13 @@ public class GestorDeCandidatos {
     //importar candidatos
     /**
      * Importa el archivo CSV del sistema de gestión de candidatos y CV. La clave de cada fila es el Nro candidato:
-     * si no existe se crea, si existe se actualiza y si la columna Eliminado es True se da de baja (baja lógica).
-     * Las filas con errores se informan y no se importan; el resto sí. Hacemos todo en una sola transaccion.
-     *
-     * @param progreso recibe el avance entre 0 y 1, para la barra de progreso de la pantalla
-     * @throws ArchivoInvalidoException si el archivo no se puede leer o no tiene el formato esperado
+     * si no existe se crea, si existe se actualiza y si la columna Eliminado es True se da de baja
+     * @param contenido los bytes del archivo subido
+     * @throws ArchivoInvalidoException si el archivo está vacío o no tiene el formato esperado
      */
     @Transactional
     public ResultadoImportacionDTO importarCandidatos(byte[] contenido, int idUsuario) {
-        List<String> lineas = obtenerLineas(contenido);
+        List<String> lineas = leerLineas(contenido);
 
         // la primera fila con contenido es el encabezado con los nombres de las columnas
         int indiceEncabezado = 0;
@@ -97,9 +91,6 @@ public class GestorDeCandidatos {
                 try {
                     importarFila(FilaCandidato.desde(linea), idUsuario, resultado);
                 } catch (IllegalArgumentException | ValidacionNegocioException e) {
-                    // Error de una fila: se informa en el resultado y se sigue con las demás.
-                    // IllegalArgumentException: formato de la fila (FilaCandidato.desde).
-                    // ValidacionNegocioException: regla de negocio (documento de otra persona, en importarFila).
                     resultado.getErrores().add("Fila " + (i + 1) + ": " + e.getMessage());
                 }
             }
@@ -122,7 +113,7 @@ public class GestorDeCandidatos {
             return;
         }
 
-        // el documento no puede pertenecer a otra persona (otro candidato o un consultor)
+        // el documento no puede pertenecer a otra persona
         Optional<Usuario> duenioDocumento = usuarioDAO.buscarPorDocumento(fila.tipoDocumento, fila.nroDocumento);
         if (duenioDocumento.isPresent() && (existente.isEmpty()
                 || duenioDocumento.get().getIdUsuario() != existente.get().getUsuario().getIdUsuario())) {
@@ -158,34 +149,10 @@ public class GestorDeCandidatos {
         resultado.setActualizados(resultado.getActualizados() + 1);
     }
 
-    // Es lo mismo que leerLineas, pero recibe los bytes del archivo en lugar de la ruta. Se usa para el endpoint de importación.
-    // Lo agregué como método nuevo en lugar de modificar leerLineas por si alguien lo estaba usando en otro lado y no quería que se rompa.
-    private List<String> obtenerLineas(byte[] bytes) {
-        String texto;
-        try {
-            texto = StandardCharsets.UTF_8.newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes)).toString();
-        } catch (CharacterCodingException e) {
-            texto = new String(bytes, Charset.forName("windows-1252"));
-        }
-        if (texto.startsWith("﻿")) {
-            texto = texto.substring(1);
-        }
-        return texto.lines().toList();
-    }
-
-    private List<String> leerLineas(String rutaArchivo) {
-        if (rutaArchivo == null || rutaArchivo.isBlank()) {
+    private List<String> leerLineas(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) {
             throw new ArchivoInvalidoException("Debe seleccionar el archivo CSV a importar.");
         }
-        byte[] bytes;
-        try {
-            bytes = Files.readAllBytes(Path.of(rutaArchivo));
-        } catch (IOException e) {
-            throw new ArchivoInvalidoException("No se pudo leer el archivo " + rutaArchivo + ".");
-        }
         String texto;
         try {
             texto = StandardCharsets.UTF_8.newDecoder()
@@ -195,13 +162,13 @@ public class GestorDeCandidatos {
         } catch (CharacterCodingException e) {
             texto = new String(bytes, Charset.forName("windows-1252"));
         }
-        if (texto.startsWith("﻿")) {
+        if (texto.startsWith("\uFEFF")) { // BOM
             texto = texto.substring(1);
         }
         return texto.lines().toList();
     }
 
-    /** Una fila del CSV, ya validada. */
+    /** Una fila del CSV validada */
     private static final class FilaCandidato {
         int nroCandidato;
         String apellido;
@@ -252,7 +219,7 @@ public class GestorDeCandidatos {
                 throw new IllegalArgumentException("el Tipo documento debe ser DNI, LE, LC o PP");
             }
             try {
-                f.fechaNacimiento = LocalDate.parse(obligatorio(c[5], "Fecha de nacimiento")); // aaaa-mm-dd
+                f.fechaNacimiento = LocalDate.parse(obligatorio(c[5], "Fecha de nacimiento"));
             } catch (DateTimeParseException e) {
                 throw new IllegalArgumentException("la Fecha de nacimiento debe tener el formato aaaa-mm-dd");
             }
