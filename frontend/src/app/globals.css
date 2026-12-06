@@ -1225,3 +1225,119 @@ legend.panel-titulo {
   .grafico-fila { grid-template-columns: 110px 1fr; }
   .grafico-escala { margin-left: calc(110px + 12px); }
 }
+
+/* ===== Evaluar candidatos (CU25) ===== */
+
+/* Indicador de pasos del asistente: 1 Candidatos — 2 Función — 3 Claves */
+.pasos {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paso {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--texto-suave);
+  font-size: 13px;
+}
+
+.paso-numero {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--borde);
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.paso-actual {
+  border-color: var(--azul);
+  color: var(--texto);
+  font-weight: bold;
+}
+
+.paso-actual .paso-numero {
+  border-color: var(--azul);
+  background: var(--azul);
+  color: var(--texto);
+}
+
+.paso-hecho { color: var(--texto-secundario); }
+
+.paso-hecho .paso-numero {
+  border-color: var(--verde);
+  background: var(--verde);
+  color: var(--texto);
+}
+
+.filtros-candidatos {
+  grid-template-columns: minmax(170px, 1fr) minmax(170px, 1fr) minmax(150px, 200px) auto;
+}
+
+/* Título de sección con un botón a la derecha */
+.encabezado-seccion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.encabezado-seccion .titulo-seccion { margin-bottom: 0; }
+.encabezado-seccion + .tabla-contenedor,
+.encabezado-seccion + .cargando { margin-top: 10px; }
+
+/* Candidatos con cuestionario activo (MSG025_02): se marcan para quitarlos */
+.tabla tbody tr.fila-con-problema,
+.tabla tbody tr.fila-con-problema:hover { background: rgba(218, 54, 51, 0.12); }
+
+.etiqueta-problema {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border: 1px solid var(--rojo);
+  border-radius: 10px;
+  color: var(--rojo-claro);
+  font-size: 11px;
+  font-weight: normal;
+}
+
+.lista-detalle {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.campo-funcion { max-width: 520px; }
+
+.acciones-entre { justify-content: space-between; }
+
+.acciones-grupo {
+  display: flex;
+  gap: 10px;
+}
+
+.clave {
+  padding: 2px 8px;
+  border: 1px solid var(--borde);
+  border-radius: 4px;
+  background: var(--superficie-2);
+  color: var(--acento);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+
+@media (max-width: 760px) {
+  .pasos { flex-direction: column; }
+  .filtros-candidatos { grid-template-columns: 1fr; }
+}

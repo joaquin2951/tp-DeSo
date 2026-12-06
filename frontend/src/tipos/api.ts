@@ -266,3 +266,36 @@ export interface OrdenDeMeritoRequest {
   codigoPuesto: number;
   idsEvaluacion: number[];
 }
+
+// ---- Evaluar candidatos (CU25) ----
+
+/** CandidatoDTO: un candidato en la búsqueda del CU25. */
+export interface CandidatoDTO {
+  /** Número de candidato. */
+  legajo: number;
+  /** Pueden venir null: verificarCuestionariosActivos devuelve solo el legajo. */
+  nombre: string | null;
+  apellido: string | null;
+}
+
+/** ClavesCandidatoDTO: un candidato con la clave que le generó la API (todavía sin guardar). */
+export interface ClavesCandidatoDTO {
+  apellido: string;
+  nombre: string;
+  tipoDocumento: string;
+  nroDocumento: string;
+  nroCandidato: number;
+  claveAcceso: string;
+}
+
+/** SeleccionCandidatosRequest: para ver quién tiene un cuestionario activo y para generar las claves. */
+export interface SeleccionCandidatosRequest {
+  legajos: number[];
+}
+
+/** AltaEvaluacionRequest: para guardar la evaluación y para exportar las claves a Excel. */
+export interface AltaEvaluacionRequest {
+  codigoPuesto: number;
+  /** ClaveCandidatoRequest tiene los mismos campos que ClavesCandidatoDTO. */
+  claves: ClavesCandidatoDTO[];
+}
