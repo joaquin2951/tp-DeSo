@@ -1,22 +1,9 @@
 import type { ErrorRespuesta } from "@/tipos/api";
 import { cerrarSesion, leerSesion } from "@/lib/sesion";
 
-/**
- * Cliente de la API. TODOS los pedidos al backend pasan por acá, así que esto resuelve en un solo lugar:
- *   - la URL base,
- *   - el encabezado Authorization: Bearer <token>,
- *   - los errores: si la respuesta no es 2xx, lanza ErrorDeApi con el mensaje del backend,
- *   - el 401: si el token venció, cierra la sesión (la pantalla protegida manda al login).
- *
- * Uso:
- *   const puestos = await api.get<PuestoDTO[]>("/api/puestos");
- *   await api.post<PuestoDTO>("/api/puestos", datos);
- *   try { ... } catch (e) { if (e instanceof ErrorDeApi) mostrar(e.message, e.campos) }
- */
-
 const URL_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
 
-/** Error de la API, con el mensaje para el usuario y los errores por campo. */
+/** Error de la API, con el mensaje para el usuario y los errores por campo */
 export class ErrorDeApi extends Error {
   constructor(
     /** Código HTTP. 0 si no se pudo conectar con el servidor. */
@@ -32,9 +19,20 @@ export class ErrorDeApi extends Error {
 
 type Metodo = "GET" | "POST" | "PUT" | "DELETE";
 
-async function pedir<T>(metodo: Metodo, ruta: string, cuerpo?: unknown): Promise<T> {
+/** Un archivo que devolvió la API */
+export interface ArchivoDescargado {
+  /** Nombre que sugiere la API en Content-Disposition. */
+  nombre: string;
+  contenido: Blob;
+}
+
+/**
+ * Hace el pedido y devuelve la respuesta si salió bien (2xx). Si no, lanza ErrorDeApi
+ * Lo usan tanto los pedidos que esperan JSON como las descargas de archivos
+ */
+async function enviar(metodo: Metodo, ruta: string, cuerpo: unknown, acepta: string): Promise<Response> {
   const sesion = leerSesion();
-  const encabezados: Record<string, string> = { Accept: "application/json" };
+  const encabezados: Record<string, string> = { Accept: acepta };
   if (sesion) encabezados.Authorization = `Bearer ${sesion.token}`;
 
   let body: BodyInit | undefined;
@@ -52,16 +50,12 @@ async function pedir<T>(metodo: Metodo, ruta: string, cuerpo?: unknown): Promise
     throw new ErrorDeApi(0, "No se pudo conectar con el servidor. Verifique que la API esté en funcionamiento.");
   }
 
-  if (respuesta.ok) {
-    if (respuesta.status === 204) return undefined as T; // sin contenido
-    return (await respuesta.json()) as T;
-  }
+  if (respuesta.ok) return respuesta;
 
-  // Los errores de la API vienen siempre como ErrorRespuestaDTO (ManejadorGlobalDeExcepciones)
   const error = (await respuesta.json().catch(() => null)) as ErrorRespuesta | null;
 
-  // Token vencido o inválido en un pedido autenticado: se cierra la sesión.
-  // En los logins (/api/auth) el 401 significa "credenciales inválidas" y no se toca nada.
+  // Token vencido o inválido en un pedido autenticado: se cierra la sesión
+  // En los logins (/api/auth) el 401 significa "credenciales inválidas"
   if (respuesta.status === 401 && sesion && !ruta.startsWith("/api/auth")) {
     cerrarSesion("expirada");
   }
@@ -73,11 +67,45 @@ async function pedir<T>(metodo: Metodo, ruta: string, cuerpo?: unknown): Promise
   );
 }
 
+/** Pedido que espera JSON (o nada, si la API responde 204). */
+async function pedir<T>(metodo: Metodo, ruta: string, cuerpo?: unknown): Promise<T> {
+  const respuesta = await enviar(metodo, ruta, cuerpo, "application/json");
+  if (respuesta.status === 204) return undefined as T; // sin contenido
+  return (await respuesta.json()) as T;
+}
+
+
+async function descargar(metodo: Metodo, ruta: string, cuerpo?: unknown): Promise<ArchivoDescargado> {
+  const respuesta = await enviar(metodo, ruta, cuerpo, "*/*");
+  return {
+    nombre: nombreDeArchivo(respuesta.headers.get("Content-Disposition")),
+    contenido: await respuesta.blob(),
+  };
+}
+
+
+export function nombreDeArchivo(contentDisposition: string | null): string {
+  if (contentDisposition) {
+    const codificado = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(contentDisposition);
+    if (codificado) {
+      try {
+        return decodeURIComponent(codificado[1].trim().replace(/^"|"$/g, ""));
+      } catch {
+        // si viene mal codificado, se prueba con filename=
+      }
+    }
+    const simple = /filename\s*=\s*"?([^";]+)"?/.exec(contentDisposition);
+    if (simple) return simple[1].trim();
+  }
+  return "archivo";
+}
+
 export const api = {
   get: <T>(ruta: string) => pedir<T>("GET", ruta),
   post: <T>(ruta: string, cuerpo?: unknown) => pedir<T>("POST", ruta, cuerpo),
   put: <T>(ruta: string, cuerpo?: unknown) => pedir<T>("PUT", ruta, cuerpo),
   delete: <T = void>(ruta: string) => pedir<T>("DELETE", ruta),
+  descargar,
 };
 
 /** Mensaje para mostrar a partir de cualquier error atrapado en un catch. */
