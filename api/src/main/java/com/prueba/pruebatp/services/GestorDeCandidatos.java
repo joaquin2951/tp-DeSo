@@ -75,8 +75,8 @@ public class GestorDeCandidatos {
      * @throws ArchivoInvalidoException si el archivo no se puede leer o no tiene el formato esperado
      */
     @Transactional
-    public ResultadoImportacionDTO importarCandidatos(String rutaArchivo, int idUsuario, DoubleConsumer progreso) {
-        List<String> lineas = leerLineas(rutaArchivo);
+    public ResultadoImportacionDTO importarCandidatos(byte[] contenido, int idUsuario) {
+        List<String> lineas = obtenerLineas(contenido);
 
         // la primera fila con contenido es el encabezado con los nombres de las columnas
         int indiceEncabezado = 0;
@@ -91,7 +91,6 @@ public class GestorDeCandidatos {
         }
 
         ResultadoImportacionDTO resultado = new ResultadoImportacionDTO();
-        int total = lineas.size() - indiceEncabezado - 1;
         for (int i = indiceEncabezado + 1; i < lineas.size(); i++) {
             String linea = lineas.get(i);
             if (!linea.isBlank()) {
@@ -104,7 +103,6 @@ public class GestorDeCandidatos {
                     resultado.getErrores().add("Fila " + (i + 1) + ": " + e.getMessage());
                 }
             }
-            progreso.accept(total == 0 ? 1 : (double) (i - indiceEncabezado) / total);
         }
         return resultado;
     }
@@ -158,6 +156,24 @@ public class GestorDeCandidatos {
         candidatoDAO.modificar(candidato);
         gestorDeAuditoria.registrar(idUsuario, "MODIFICACION", "Candidato", candidato.getIdRol());
         resultado.setActualizados(resultado.getActualizados() + 1);
+    }
+
+    // Es lo mismo que leerLineas, pero recibe los bytes del archivo en lugar de la ruta. Se usa para el endpoint de importación.
+    // Lo agregué como método nuevo en lugar de modificar leerLineas por si alguien lo estaba usando en otro lado y no quería que se rompa.
+    private List<String> obtenerLineas(byte[] bytes) {
+        String texto;
+        try {
+            texto = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (CharacterCodingException e) {
+            texto = new String(bytes, Charset.forName("windows-1252"));
+        }
+        if (texto.startsWith("﻿")) {
+            texto = texto.substring(1);
+        }
+        return texto.lines().toList();
     }
 
     private List<String> leerLineas(String rutaArchivo) {
