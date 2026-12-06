@@ -1,6 +1,7 @@
 package com.prueba.pruebatp.controller;
 
 import com.prueba.pruebatp.DTO.CandidatoDTO;
+import com.prueba.pruebatp.DTO.CompetenciaDTO;
 import com.prueba.pruebatp.DTO.ErrorRespuestaDTO;
 import com.prueba.pruebatp.DTO.PuestoDTO;
 import com.prueba.pruebatp.DTO.request.SeleccionCandidatosRequest;
@@ -43,13 +44,41 @@ public class EvaluacionController {
 
     @PostMapping("/candidatos/con-cuestionario-activo")
     @Operation(summary = "Devuelve candidatos que ya tienen un cuestionario activo",
-    description = "Si devuelve una lista vacia sse pede continuar")
-    @ApiResponse(responseCode = "200", description = "Candidatos con custionario activo o en proceso (vacia si se puede continuar)")
+    description = "Si devuelve una lista vacia se puede continuar")
+    @ApiResponse(responseCode = "200", description = "Candidatos con cuestionario activo o en proceso (vacia si se puede continuar)")
     @ApiResponse(responseCode = "400", description = "Lista de legajos vacía o con valores inválidos", content = @Content(schema = @Schema(implementation = ErrorRespuestaDTO.class)))
     public List<CandidatoDTO> conCuestionario(
             @Valid @RequestBody SeleccionCandidatosRequest datos
     ){
         return gestorDeEvaluaciones.verificarCuestionariosActivos(datos.candidatosDTO());
     }
+
+    @GetMapping("/puestos")
+    @Operation(summary = "Lista de puestos para desplegable")
+    public List<PuestoDTO> obtenerPuestos(){
+        return gestorDeEvaluaciones.obtenerPuestos();
+    }
+
+    @GetMapping("/puestos/{codigo}")
+    @Operation(summary = "Seleccionar puesto para mostrar competencias y minimos")
+    @ApiResponse(responseCode = "200", description = "Puesto encontrado")
+    @ApiResponse(responseCode = "404", description = "No existe o está dado de baja", content = @Content(schema = @Schema(implementation = ErrorRespuestaDTO.class)))
+    public PuestoDTO seleccionar(
+            @PathVariable("codigo") int codigo
+    ){
+        return gestorDeEvaluaciones.seleccionarPuesto(codigo);
+    }
+
+    @GetMapping("/puestos/{codigo}/competencias-no-evaluables")
+    @Operation(summary = "Listar competencias no evaluables",
+            description = "Si la lista esta vacia se puede continuar")
+    @ApiResponse(responseCode = "200", description = "Competencias no evaluables (vacía si todas se pueden evaluar)")
+    @ApiResponse(responseCode = "404", description = "No existe el puesto o está dado de baja", content = @Content(schema = @Schema(implementation = ErrorRespuestaDTO.class)))
+    public List<CompetenciaDTO> noEvaluables(
+            @PathVariable("codigo") int codigo
+    ){
+        return gestorDeEvaluaciones.verificarCompetenciasEvaluables(codigo);
+    }
+
 
 }
