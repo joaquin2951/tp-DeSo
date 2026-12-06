@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -103,5 +104,19 @@ public class EvaluacionController {
             @RequestAttribute(InterceptorDeAutenticacion.ID_USUARIO) int idUsuario
     ){
         gestorDeEvaluaciones.generarEvaluacion(datos.clavesDTO(), datos.codigoPuesto(), idUsuario);
+    }
+
+    @PostMapping("/claves/excel")
+    @Operation(summary = "Exportar claves a Excel (.xls)",
+            description = "Devuelve el archivo con Content-Disposition: attachment.")
+    @ApiResponse(responseCode = "200", description = "Archivo Excel con las claves de los candidatos",
+            content = @Content(mediaType = "application/vnd.ms-excel"))
+    @ApiResponse(responseCode = "400", description = "Datos inválidos",
+            content = @Content(schema = @Schema(implementation = ErrorRespuestaDTO.class)))
+    @ApiResponse(responseCode = "404", description = "No existe el puesto",
+            content = @Content(schema = @Schema(implementation = ErrorRespuestaDTO.class)))
+    public ResponseEntity<byte[]> exportarClavesExcel(@Valid @RequestBody AltaEvaluacionRequest datos) {
+        return Descargas.descargar(
+                gestorDeEvaluaciones.exportarListaCandidatosConClaves(datos.clavesDTO(), datos.codigoPuesto()));
     }
 }

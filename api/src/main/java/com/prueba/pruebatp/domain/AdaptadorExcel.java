@@ -8,11 +8,9 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.springframework.stereotype.Component;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 
 /** Adapta la exportación de la lista de candidatos al formato Excel (.xls). */
@@ -23,9 +21,9 @@ public class AdaptadorExcel implements Exportable {
             {"Apellido", "Nombre", "Tipo Documento", "Nro Documento", "Nro Candidato", "Clave de Ingreso"};
 
     @Override
-    public void exportarListaCandidatos(List<ClavesCandidatoDTO> datos, String ruta) {
+    public byte[] exportarListaCandidatos(List<ClavesCandidatoDTO> datos) {
         try (HSSFWorkbook libro = new HSSFWorkbook();
-             OutputStream salida = Files.newOutputStream(Path.of(ruta))) {
+            ByteArrayOutputStream salida = new ByteArrayOutputStream()) {
 
             Sheet hoja = libro.createSheet("Candidatos");
 
@@ -53,8 +51,9 @@ public class AdaptadorExcel implements Exportable {
             }
 
             libro.write(salida);
+            return salida.toByteArray();
         } catch (IOException e) {
-            throw new UncheckedIOException("No se pudo guardar el archivo Excel en " + ruta, e);
+            throw new UncheckedIOException("No se pudo guardar el archivo Excel", e);
         }
     }
 }

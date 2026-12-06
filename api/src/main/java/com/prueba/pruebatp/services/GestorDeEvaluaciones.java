@@ -3,11 +3,7 @@ package com.prueba.pruebatp.services;
 import com.prueba.pruebatp.DAO.IConfiguracionDAO;
 import com.prueba.pruebatp.DAO.ICuestionarioDAO;
 import com.prueba.pruebatp.DAO.IEvaluacionDAO;
-import com.prueba.pruebatp.DTO.CandidatoDTO;
-import com.prueba.pruebatp.DTO.ClavesCandidatoDTO;
-import com.prueba.pruebatp.DTO.CompetenciaDTO;
-import com.prueba.pruebatp.DTO.PuestoCompetenciaDTO;
-import com.prueba.pruebatp.DTO.PuestoDTO;
+import com.prueba.pruebatp.DTO.*;
 import com.prueba.pruebatp.domain.Candidato;
 import com.prueba.pruebatp.domain.Competencia;
 import com.prueba.pruebatp.domain.ConfiguracionSistema;
@@ -26,6 +22,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -228,11 +226,28 @@ public class GestorDeEvaluaciones {
         gestorDeAuditoria.registrar(idUsuario, "ALTA", "Evaluacion", evaluacion.getIdEvaluacion());
     }
 
-    /** @param ruta ruta completa del archivo Excel a generar */
-    public void exportarListaCandidatosConClaves(List<ClavesCandidatoDTO> datos, String ruta) {
-        exportable.exportarListaCandidatos(datos, ruta);
+    /**
+     * Genera en memoria un archivo Excel (.xls) con la lista de candidatos y sus claves de acceso, listo para
+     * descargar. El nombre del archivo sigue el formato {@code aaaa-mm-dd-hh-mm-NombreFuncion.xls} (limpiando
+     * caracteres no válidos del nombre del puesto).
+     *
+     * @param datos        candidatos con sus claves de acceso
+     * @param codigoPuesto código del puesto evaluado, usado para obtener el nombre de la función en el archivo
+     * @return archivo generado con nombre, tipo MIME {@code application/vnd.ms-excel} y contenido en bytes
+     * @throws ValidacionNegocioException   si no hay candidatos en la lista
+     * @throws RecursoNoEncontradoException si no existe el puesto
+     */
+    @Transactional(readOnly = true)
+    public ArchivoGenerado exportarListaCandidatosConClaves(List<ClavesCandidatoDTO> datos, int codigoPuesto) {
+        if(datos == null || datos.isEmpty()){
+            throw new ValidacionNegocioException(MSG025_01);
+        }
+        Puesto puesto = gestorDePuestos.buscarPuestoPorCodigo(codigoPuesto);
+        String funcion = puesto.getNombre().replaceAll("[^a-zA-Z0-9_-]+", "_");
+        String nombre = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HH-mm"))
+                + "-" + funcion + ".xls";
+        return new ArchivoGenerado(nombre, "application/vnd.ms-excel", exportable.exportarListaCandidatos(datos));
     }
-
 
     /**
      * Devuelve los candidatos de las claves, en el mismo orden. Controla que existan y estén activos, que no se
