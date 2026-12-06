@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -228,22 +229,25 @@ public class GestorDeEvaluaciones {
 
     /**
      * Genera en memoria un archivo Excel (.xls) con la lista de candidatos y sus claves de acceso, listo para
-     * descargar. El nombre del archivo sigue el formato {@code aaaa-mm-dd-hh-mm-NombreFuncion.xls} (limpiando
-     * caracteres no válidos del nombre del puesto).
+     * descargar. El nombre del archivo sigue el formato {@code aaaa-mm-dd-hh-mm-NombreFuncion.xls}: al nombre del
+     * puesto se le sacan los acentos y lo que no sea letra, número, guion o guion bajo pasa a ser "_".
+     * Por ejemplo, "Analista de Información" queda {@code Analista_de_Informacion}.
      *
      * @param datos        candidatos con sus claves de acceso
      * @param codigoPuesto código del puesto evaluado, usado para obtener el nombre de la función en el archivo
      * @return archivo generado con nombre, tipo MIME {@code application/vnd.ms-excel} y contenido en bytes
      * @throws ValidacionNegocioException   si no hay candidatos en la lista
-     * @throws RecursoNoEncontradoException si no existe el puesto
+     * @throws RecursoNoEncontradoException si el puesto no existe o está dado de baja
      */
     @Transactional(readOnly = true)
     public ArchivoGenerado exportarListaCandidatosConClaves(List<ClavesCandidatoDTO> datos, int codigoPuesto) {
         if(datos == null || datos.isEmpty()){
             throw new ValidacionNegocioException(MSG025_01);
         }
-        Puesto puesto = gestorDePuestos.buscarPuestoPorCodigo(codigoPuesto);
-        String funcion = puesto.getNombre().replaceAll("[^a-zA-Z0-9_-]+", "_");
+        Puesto puesto = puestoActivo(codigoPuesto);
+        String funcion = Normalizer.normalize(puesto.getNombre(), Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")               // á -> a, ñ -> n
+                .replaceAll("[^a-zA-Z0-9_-]+", "_");
         String nombre = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HH-mm"))
                 + "-" + funcion + ".xls";
         return new ArchivoGenerado(nombre, "application/vnd.ms-excel", exportable.exportarListaCandidatos(datos));

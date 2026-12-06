@@ -4,8 +4,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 /**
- * Levanta el servidor web embebido por defecto en el puerto 8080. La interfaz de usuario es el frontend
- * en Next.js de la carpeta {@code /frontend}, que consume esta API.
+ * Levanta el server en el puerto 8080.
  */
 @SpringBootApplication
 public class PruebaTpApplication {

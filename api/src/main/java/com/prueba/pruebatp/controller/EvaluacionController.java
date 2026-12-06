@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -93,17 +94,18 @@ public class EvaluacionController {
 
     @PostMapping
     @Operation(summary = "Guardar evaluación y cuestionarios")
-    @ApiResponse(responseCode = "200", description = "Evaluación y cuestionarios guardados")
+    @ApiResponse(responseCode = "201", description = "Evaluación y cuestionarios guardados")
     @ApiResponse(responseCode = "400", description = "Datos inválidos, candidato repetido o con cuestionario activo, competencias no evaluables o clave inválida/repetida/en uso",
             content = @Content(schema = @Schema(implementation = ErrorRespuestaDTO.class)))
     @ApiResponse(responseCode = "404", description = "No existe o está dado de baja el puesto o algún candidato",
             content = @Content(schema = @Schema(implementation = ErrorRespuestaDTO.class)))
-    public void finalizar(
+    public ResponseEntity<Void> finalizar(
             @Valid @RequestBody AltaEvaluacionRequest datos,
             @Parameter(hidden = true)
             @RequestAttribute(InterceptorDeAutenticacion.ID_USUARIO) int idUsuario
     ){
         gestorDeEvaluaciones.generarEvaluacion(datos.clavesDTO(), datos.codigoPuesto(), idUsuario);
+        return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
     @PostMapping("/claves/excel")
@@ -113,7 +115,7 @@ public class EvaluacionController {
             content = @Content(mediaType = "application/vnd.ms-excel"))
     @ApiResponse(responseCode = "400", description = "Datos inválidos",
             content = @Content(schema = @Schema(implementation = ErrorRespuestaDTO.class)))
-    @ApiResponse(responseCode = "404", description = "No existe el puesto",
+    @ApiResponse(responseCode = "404", description = "No existe el puesto o está dado de baja",
             content = @Content(schema = @Schema(implementation = ErrorRespuestaDTO.class)))
     public ResponseEntity<byte[]> exportarClavesExcel(@Valid @RequestBody AltaEvaluacionRequest datos) {
         return Descargas.descargar(

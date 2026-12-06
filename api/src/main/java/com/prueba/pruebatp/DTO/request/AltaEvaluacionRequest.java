@@ -14,7 +14,7 @@ import java.util.List;
  * Se usa para guardar la evaluación y para exportar las claves a Excel
  * */
 public record AltaEvaluacionRequest(
-        @Schema(example = "A")
+        @Schema(example = "1")
         @NotNull(message = "Seleccione un puesto")
         @Positive(message = "El código de puesto debe ser positivo")
         Integer codigoPuesto,
