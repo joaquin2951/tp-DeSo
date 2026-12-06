@@ -1,10 +1,9 @@
 package com.prueba.pruebatp.controller;
 
-import com.prueba.pruebatp.DTO.CandidatoDTO;
-import com.prueba.pruebatp.DTO.CompetenciaDTO;
-import com.prueba.pruebatp.DTO.ErrorRespuestaDTO;
-import com.prueba.pruebatp.DTO.PuestoDTO;
+import com.prueba.pruebatp.DTO.*;
+import com.prueba.pruebatp.DTO.request.AltaEvaluacionRequest;
 import com.prueba.pruebatp.DTO.request.SeleccionCandidatosRequest;
+import com.prueba.pruebatp.seguridad.InterceptorDeAutenticacion;
 import com.prueba.pruebatp.services.GestorDeEvaluaciones;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -80,5 +79,29 @@ public class EvaluacionController {
         return gestorDeEvaluaciones.verificarCompetenciasEvaluables(codigo);
     }
 
+    @PostMapping("/claves")
+    @Operation(summary = "Generar claves sin guardar")
+    @ApiResponse(responseCode = "200", description = "Claves generadas")
+    @ApiResponse(responseCode = "400", description = "Lista vacía, legajos inválidos o candidato repetido", content = @Content(schema = @Schema(implementation = ErrorRespuestaDTO.class)))
+    @ApiResponse(responseCode = "404", description = "Algún candidato no existe o está dado de baja", content = @Content(schema = @Schema(implementation = ErrorRespuestaDTO.class)))
+    public List<ClavesCandidatoDTO> generarClaves(
+            @Valid @RequestBody SeleccionCandidatosRequest datos
+    ){
+        return gestorDeEvaluaciones.generarClaves(datos.candidatosDTO());
+    }
 
+    @PostMapping
+    @Operation(summary = "Guardar evaluación y cuestionarios")
+    @ApiResponse(responseCode = "200", description = "Evaluación y cuestionarios guardados")
+    @ApiResponse(responseCode = "400", description = "Datos inválidos, candidato repetido o con cuestionario activo, competencias no evaluables o clave inválida/repetida/en uso",
+            content = @Content(schema = @Schema(implementation = ErrorRespuestaDTO.class)))
+    @ApiResponse(responseCode = "404", description = "No existe o está dado de baja el puesto o algún candidato",
+            content = @Content(schema = @Schema(implementation = ErrorRespuestaDTO.class)))
+    public void finalizar(
+            @Valid @RequestBody AltaEvaluacionRequest datos,
+            @Parameter(hidden = true)
+            @RequestAttribute(InterceptorDeAutenticacion.ID_USUARIO) int idUsuario
+    ){
+        gestorDeEvaluaciones.generarEvaluacion(datos.clavesDTO(), datos.codigoPuesto(), idUsuario);
+    }
 }
