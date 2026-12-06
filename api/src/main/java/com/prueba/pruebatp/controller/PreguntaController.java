@@ -10,10 +10,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -50,6 +47,16 @@ public class PreguntaController {
             @RequestParam(name = "nombre", required = false) String nombre
     ){
         return gestorDePreguntas.buscarPreguntas(codigoCompetencia, codigoFactor, nombre);
+    }
+
+    /** Obtener una pregunta por id para cargar formulario de CU22*/
+    @GetMapping("/{id}")
+    @Operation(summary = "Obtener una pregunta por su id")
+    @ApiResponse(responseCode = "200", description = "Pregunta encontrada")
+    @ApiResponse(responseCode = "404",
+            description = "No esiste o esta dada de baja", content = @Content(schema = @Schema(implementation = ErrorRespuestaDTO.class)))
+    public PreguntaDTO obtener(@PathVariable("id") int id){
+        return gestorDePreguntas.obtenerPregunta(id);
     }
 
 }

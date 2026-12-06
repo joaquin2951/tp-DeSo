@@ -102,6 +102,11 @@ public class GestorDePreguntas {
         return preguntaDAO.buscarPorFactor(codigoFactor);
     }
 
+    /** Obtener una pregunta activa por id*/
+    @Transactional(readOnly = true)
+    public PreguntaDTO obtenerPregunta(int idPregunta){
+        return aDTO(preguntaActiva(idPregunta));
+    }
 
     /**
      * CU020 - Alta de pregunta.
