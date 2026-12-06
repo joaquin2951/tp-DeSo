@@ -50,6 +50,14 @@ export interface LoginResponse {
 
 export type TipoCompetencia = "TECNICA" | "ACTITUDINAL";
 
+/** CompetenciaRequest */
+export interface CompetenciaRequest{
+  codigo: number;
+  nombre: string;
+  descripcion: string | null;
+  tipo: TipoCompetencia;
+}
+
 /** CompetenciaDTO */
 export interface CompetenciaDTO {
   codigo: number;
