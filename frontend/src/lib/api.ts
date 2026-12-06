@@ -3,13 +3,11 @@ import { cerrarSesion, leerSesion } from "@/lib/sesion";
 
 const URL_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
 
-/** Error de la API, con el mensaje para el usuario y los errores por campo */
+/** Error de la API */
 export class ErrorDeApi extends Error {
   constructor(
-    /** Código HTTP. 0 si no se pudo conectar con el servidor. */
     readonly estado: number,
     mensaje: string,
-    /** Errores por campo de la validación (@Valid): { nombreDelCampo: "mensaje" }. */
     readonly campos: Record<string, string> = {},
   ) {
     super(mensaje);
@@ -19,16 +17,14 @@ export class ErrorDeApi extends Error {
 
 type Metodo = "GET" | "POST" | "PUT" | "DELETE";
 
-/** Un archivo que devolvió la API */
+/** Un archivo que devolvió la API  */
 export interface ArchivoDescargado {
-  /** Nombre que sugiere la API en Content-Disposition. */
   nombre: string;
   contenido: Blob;
 }
 
 /**
- * Hace el pedido y devuelve la respuesta si salió bien (2xx). Si no, lanza ErrorDeApi
- * Lo usan tanto los pedidos que esperan JSON como las descargas de archivos
+ * Hace el pedido y devuelve la respuesta si salió bien sino lanza ErrorDeApi
  */
 async function enviar(metodo: Metodo, ruta: string, cuerpo: unknown, acepta: string): Promise<Response> {
   const sesion = leerSesion();
@@ -52,10 +48,10 @@ async function enviar(metodo: Metodo, ruta: string, cuerpo: unknown, acepta: str
 
   if (respuesta.ok) return respuesta;
 
+  // Los errores de la API vienen siempre como ErrorRespuestaDTO
   const error = (await respuesta.json().catch(() => null)) as ErrorRespuesta | null;
 
-  // Token vencido o inválido en un pedido autenticado: se cierra la sesión
-  // En los logins (/api/auth) el 401 significa "credenciales inválidas"
+  // Token vencido o inválido en un pedido autenticado hace que cierre la sesión.
   if (respuesta.status === 401 && sesion && !ruta.startsWith("/api/auth")) {
     cerrarSesion("expirada");
   }
@@ -67,13 +63,12 @@ async function enviar(metodo: Metodo, ruta: string, cuerpo: unknown, acepta: str
   );
 }
 
-/** Pedido que espera JSON (o nada, si la API responde 204). */
+
 async function pedir<T>(metodo: Metodo, ruta: string, cuerpo?: unknown): Promise<T> {
   const respuesta = await enviar(metodo, ruta, cuerpo, "application/json");
   if (respuesta.status === 204) return undefined as T; // sin contenido
   return (await respuesta.json()) as T;
 }
-
 
 async function descargar(metodo: Metodo, ruta: string, cuerpo?: unknown): Promise<ArchivoDescargado> {
   const respuesta = await enviar(metodo, ruta, cuerpo, "*/*");
@@ -91,7 +86,7 @@ export function nombreDeArchivo(contentDisposition: string | null): string {
       try {
         return decodeURIComponent(codificado[1].trim().replace(/^"|"$/g, ""));
       } catch {
-        // si viene mal codificado, se prueba con filename=
+        
       }
     }
     const simple = /filename\s*=\s*"?([^";]+)"?/.exec(contentDisposition);
@@ -108,7 +103,7 @@ export const api = {
   descargar,
 };
 
-/** Mensaje para mostrar a partir de cualquier error atrapado en un catch. */
+/** Mensaje para mostrar para cualquier error */
 export function mensajeDeError(error: unknown): string {
   if (error instanceof ErrorDeApi) return error.message;
   return "Ocurrió un error inesperado. Intente nuevamente.";

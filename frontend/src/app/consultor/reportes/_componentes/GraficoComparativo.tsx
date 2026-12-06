@@ -1,9 +1,6 @@
 import { formatearDecimal } from "@/lib/formato";
 import type { FilaComparativaDTO } from "@/tipos/api";
 
-/**
- * Grafico de barras horizontales
- */
 export function GraficoComparativo({ filas }: { filas: FilaComparativaDTO[] }) {
   const maximo = Math.max(10, Math.ceil(Math.max(...filas.flatMap((f) => [f.puntajeRequerido, f.puntajeObtenido]), 0)));
   const ancho = (valor: number) => `${Math.max(0, (valor / maximo) * 100)}%`;

@@ -35,7 +35,6 @@ export function formatearDuracion(segundos: number): string {
     : `${String(minutos).padStart(2, "0")}:${resto}`;
 }
 
-/** "2026-12-05" -> "05/12/2026" y null -> "-" */
 export function formatearFecha(iso: string | null | undefined): string {
   if (!iso) return "-";
   const [anio, mes, dia] = iso.split("-");

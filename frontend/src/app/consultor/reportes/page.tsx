@@ -3,7 +3,7 @@ import { PantallaReporteComparativo } from "./_componentes/PantallaReporteCompar
 
 export const metadata: Metadata = { title: "Reporte comparativo | Capit@l Humano" };
 
-/** Emitir reporte comparativo: elegir la función y el candidato. */
+/** Emitir reporte comparativo */
 export default function PaginaReporteComparativo() {
   return <PantallaReporteComparativo />;
 }

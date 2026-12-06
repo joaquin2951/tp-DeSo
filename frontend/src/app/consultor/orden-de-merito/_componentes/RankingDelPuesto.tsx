@@ -14,7 +14,7 @@ interface Props {
   onVolver(): void;
 }
 
-/** La inicial que se muestra en la columna Estado del resto de los candidatos. */
+/** La inicial que se muestra en la columna Estado del resto de los candidatos */
 const INICIAL: Partial<Record<EstadoFinal, string>> = { ACTIVO: "A", EN_PROCESO: "E", INCOMPLETO: "I", SIN_CONTESTAR: "S" };
 const NOMBRE_ESTADO: Partial<Record<EstadoFinal, string>> = {
   ACTIVO: "Activo", EN_PROCESO: "En proceso", INCOMPLETO: "Incompleto", SIN_CONTESTAR: "Sin contestar",

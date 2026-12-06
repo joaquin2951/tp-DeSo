@@ -2,7 +2,7 @@ import { api, type ArchivoDescargado } from "@/lib/api";
 import { conConsulta } from "@/lib/consulta";
 import type { EvaluacionDTO, OrdenDeMeritoDTO, OrdenDeMeritoRequest, PuestoOrdenMeritoDTO } from "@/tipos/api";
 
-/** Endpoints de OrdenDeMeritoController (CU28 - Emitir orden de mérito). */
+/** Endpoints de OrdenDeMeritoController */
 
 const BASE = "/api/orden-de-merito";
 

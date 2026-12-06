@@ -12,8 +12,7 @@ import { buscarCandidatosEvaluados, buscarFuncionesEvaluadas } from "@/servicios
 import type { CandidatoEvaluadoDTO, FuncionEvaluadaDTO } from "@/tipos/api";
 
 /**
- * Emitir reporte comparativo, primera parte: buscar la función, elegirla y elegir uno de sus candidatos
- * evaluados. El reporte se ve en /consultor/reportes/{idCuestionario}.
+ * Emitir reporte comparativo
  */
 export function PantallaReporteComparativo() {
   const [nombre, setNombre] = useState("");

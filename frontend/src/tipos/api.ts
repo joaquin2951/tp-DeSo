@@ -5,7 +5,7 @@
 /** TipoDeLogueo */
 export type Rol = "CONSULTOR" | "CANDIDATO";
 
-/** ErrorRespuestaDTO: cuerpo de todas las respuestas de error de la API. */
+/** ErrorRespuestaDTO */
 export interface ErrorRespuesta {
   estado: number;
   error: string;
@@ -50,14 +50,6 @@ export interface LoginResponse {
 
 export type TipoCompetencia = "TECNICA" | "ACTITUDINAL";
 
-/** CompetenciaRequest */
-export interface CompetenciaRequest{
-  codigo: number;
-  nombre: string;
-  descripcion: string | null;
-  tipo: TipoCompetencia;
-}
-
 /** CompetenciaDTO */
 export interface CompetenciaDTO {
   codigo: number;
@@ -98,7 +90,7 @@ export interface PuestoRequest {
   competencias: PuestoCompetenciaRequest[];
 }
 
-/** Filtros de GET /api/puestos. Vacíos o ausentes no filtran. */
+
 export interface FiltrosPuesto {
   codigo?: string;
   nombre?: string;
@@ -109,7 +101,7 @@ export interface FiltrosPuesto {
 
 export type EstadoCuestionario = "ACTIVO" | "EN_PROCESO" | "COMPLETO" | "INCOMPLETO" | "SIN_CONTESTAR";
 
-/** CuestionarioDTO: lo que devuelve POST /api/cuestionario/ingreso. */
+/** CuestionarioDTO */
 export interface CuestionarioDTO {
   idCuestionario: number;
   estado: EstadoCuestionario;
@@ -160,7 +152,7 @@ export interface ResultadoGuardadoBloqueDTO {
 
 //Reporte comparativo
 
-/** FuncionEvaluadaDTO */
+/** FuncionEvaluadaDTO con candidatos que completaron el cuestionario */
 export interface FuncionEvaluadaDTO {
   codigo: number;
   nombre: string;
@@ -181,7 +173,7 @@ export interface CandidatoEvaluadoDTO {
   fechaFinalizacion: string | null;
 }
 
-/** FilaComparativaDTO: una competencia */
+/** FilaComparativaDTO */
 export interface FilaComparativaDTO {
   nombreCompetencia: string;
   puntajeRequerido: number;
@@ -207,7 +199,7 @@ export interface ReporteComparativoDTO {
   filaTotal: FilaComparativaDTO;
 }
 
-//Orden de merito
+//Orden de mérito
 
 /** PuestoOrdenMeritoDTO */
 export interface PuestoOrdenMeritoDTO {
@@ -225,11 +217,12 @@ export interface EvaluacionDTO {
   idEvaluacion: number;
   nroEvaluacion: number;
   nombrePuesto: string;
+  /** "aaaa-mm-dd" */
   fechaCreacion: string;
   cantidadCuestionarios: number;
 }
 
-/** Estado final de una línea: APROBADO / NO_APROBADO, o el estado del cuestionario si no está completo. */
+
 export type EstadoFinal = "APROBADO" | "NO_APROBADO" | "ACTIVO" | "EN_PROCESO" | "INCOMPLETO" | "SIN_CONTESTAR";
 
 /** LineaOrdenDeMeritoDTO */
@@ -240,7 +233,7 @@ export interface LineaOrdenDeMeritoDTO {
   nroDocumento: string;
   nombreCandidato: string;
   apellidoCandidato: string;
-  /** 0 a 100 y null si el cuestionario no está completo. */
+  /** 0 a 100. null si el cuestionario no está completo. */
   puntajeFinal: number | null;
   estadoFinal: EstadoFinal;
   fechaInicio: string | null;

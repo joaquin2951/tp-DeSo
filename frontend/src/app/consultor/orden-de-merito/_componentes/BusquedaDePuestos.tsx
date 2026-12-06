@@ -19,6 +19,7 @@ interface Props {
   onGenerado(pedido: OrdenDeMeritoRequest, orden: OrdenDeMeritoDTO): void;
 }
 
+/** filtrar los puestos, elegir uno y marcar las evaluaciones a incluir. */
 export function BusquedaDePuestos({ onGenerado }: Props) {
   const [codigo, setCodigo] = useState("");
   const [nombre, setNombre] = useState("");
@@ -33,6 +34,7 @@ export function BusquedaDePuestos({ onGenerado }: Props) {
   const [avisoSeleccion, setAvisoSeleccion] = useState(false);
   const [generando, setGenerando] = useState(false);
   const panelEvaluaciones = useRef<HTMLElement>(null);
+
   const filtrosAplicados = useRef<Filtros>({});
 
   useEffect(() => {
