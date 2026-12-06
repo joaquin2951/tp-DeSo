@@ -157,3 +157,112 @@ export interface ResultadoGuardadoBloqueDTO {
   /** null si el bloque guardado era el último. */
   siguienteBloque: BloqueCuestionarioDTO | null;
 }
+
+//Reporte comparativo
+
+/** FuncionEvaluadaDTO */
+export interface FuncionEvaluadaDTO {
+  codigo: number;
+  nombre: string;
+  nombreEmpresa: string;
+  cantidadCandidatosEvaluados: number;
+}
+
+/** CandidatoEvaluadoDTO */
+export interface CandidatoEvaluadoDTO {
+  /** Cuestionario a comparar: identifica el reporte. */
+  idCuestionario: number;
+  apellido: string;
+  nombre: string;
+  tipoDocumento: string;
+  nroDocumento: string;
+  nroCandidato: number;
+  /** "aaaa-mm-dd" */
+  fechaFinalizacion: string | null;
+}
+
+/** FilaComparativaDTO: una competencia */
+export interface FilaComparativaDTO {
+  nombreCompetencia: string;
+  puntajeRequerido: number;
+  puntajeObtenido: number;
+  diferencia: number;
+  cumple: boolean;
+  total: boolean;
+}
+
+/** ReporteComparativoDTO */
+export interface ReporteComparativoDTO {
+  /** "aaaa-mm-dd" y "hh:mm:ss" */
+  emitidoFecha: string;
+  emitidoHora: string;
+  nombreFuncion: string;
+  nombreEmpresa: string;
+  nombreUsuarioEmision: string;
+  dniUsuarioEmision: string;
+  nombreCandidato: string;
+  dniCandidato: string;
+  aprobado: boolean;
+  filasCompetencias: FilaComparativaDTO[];
+  filaTotal: FilaComparativaDTO;
+}
+
+//Orden de merito
+
+/** PuestoOrdenMeritoDTO */
+export interface PuestoOrdenMeritoDTO {
+  codigo: number;
+  nombre: string;
+  nombreEmpresa: string;
+  /** "Apellido, Nombre" de cada candidato evaluado para el puesto. */
+  candidatos: string[];
+  /** "Evaluación N" de las que tienen al menos un cuestionario completo. */
+  evaluacionesCompletas: string[];
+}
+
+/** EvaluacionDTO */
+export interface EvaluacionDTO {
+  idEvaluacion: number;
+  nroEvaluacion: number;
+  nombrePuesto: string;
+  fechaCreacion: string;
+  cantidadCuestionarios: number;
+}
+
+/** Estado final de una línea: APROBADO / NO_APROBADO, o el estado del cuestionario si no está completo. */
+export type EstadoFinal = "APROBADO" | "NO_APROBADO" | "ACTIVO" | "EN_PROCESO" | "INCOMPLETO" | "SIN_CONTESTAR";
+
+/** LineaOrdenDeMeritoDTO */
+export interface LineaOrdenDeMeritoDTO {
+  /** 1, 2, 3… dentro de aprobados y de no aprobados; 0 en el resto. */
+  posicionRanking: number;
+  tipoDocumento: string;
+  nroDocumento: string;
+  nombreCandidato: string;
+  apellidoCandidato: string;
+  /** 0 a 100 y null si el cuestionario no está completo. */
+  puntajeFinal: number | null;
+  estadoFinal: EstadoFinal;
+  fechaInicio: string | null;
+  fechaFin: string | null;
+  fechaUltimoIngreso: string | null;
+  accesos: number;
+}
+
+/** OrdenDeMeritoDTO */
+export interface OrdenDeMeritoDTO {
+  codigoPuesto: number;
+  nombrePuesto: string;
+  nombreEmpresa: string;
+  fechaGeneracion: string;
+  cantidadPostulantes: number;
+  /** "Evaluación N - dd/mm/aaaa" */
+  evaluaciones: string[];
+  lineasRanking: LineaOrdenDeMeritoDTO[];
+}
+
+/** OrdenDeMeritoRequest */
+export interface OrdenDeMeritoRequest {
+  codigoPuesto: number;
+  idsEvaluacion: number[];
+}

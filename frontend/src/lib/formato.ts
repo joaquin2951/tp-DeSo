@@ -34,3 +34,16 @@ export function formatearDuracion(segundos: number): string {
     ? `${horas}:${String(minutos).padStart(2, "0")}:${resto}`
     : `${String(minutos).padStart(2, "0")}:${resto}`;
 }
+
+/** "2026-12-05" -> "05/12/2026" y null -> "-" */
+export function formatearFecha(iso: string | null | undefined): string {
+  if (!iso) return "-";
+  const [anio, mes, dia] = iso.split("-");
+  return `${dia}/${mes}/${anio}`;
+}
+
+
+export function formatearDecimal(valor: number, conSigno = false): string {
+  const texto = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(valor);
+  return conSigno && valor > 0 ? `+${texto}` : texto;
+}
