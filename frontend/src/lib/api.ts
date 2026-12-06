@@ -67,11 +67,12 @@ async function enviar(metodo: Metodo, ruta: string, cuerpo: unknown, acepta: str
   );
 }
 
-/** Pedido que espera JSON (o nada, si la API responde 204). */
+/** Pedido que espera JSON (o nada, si la API responde sin cuerpo). */
 async function pedir<T>(metodo: Metodo, ruta: string, cuerpo?: unknown): Promise<T> {
   const respuesta = await enviar(metodo, ruta, cuerpo, "application/json");
-  if (respuesta.status === 204) return undefined as T; // sin contenido
-  return (await respuesta.json()) as T;
+  // Sin cuerpo: 204, o un 201 de ResponseEntity.status(CREATED).build() (como POST /api/evaluaciones)
+  const texto = respuesta.status === 204 ? "" : await respuesta.text();
+  return (texto ? JSON.parse(texto) : undefined) as T;
 }
 
 
