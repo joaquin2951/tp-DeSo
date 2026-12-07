@@ -267,9 +267,8 @@ export interface OrdenDeMeritoRequest {
   idsEvaluacion: number[];
 }
 
-// ---- Evaluar candidatos (CU25) ----
-
-/** CandidatoDTO: un candidato en la búsqueda del CU25. */
+//Evaluar candidato
+/** CandidatoDTO */
 export interface CandidatoDTO {
   /** Número de candidato. */
   legajo: number;
@@ -278,7 +277,7 @@ export interface CandidatoDTO {
   apellido: string | null;
 }
 
-/** ClavesCandidatoDTO: un candidato con la clave que le generó la API (todavía sin guardar). */
+/** ClavesCandidatoDTO */
 export interface ClavesCandidatoDTO {
   apellido: string;
   nombre: string;
@@ -288,12 +287,12 @@ export interface ClavesCandidatoDTO {
   claveAcceso: string;
 }
 
-/** SeleccionCandidatosRequest: para ver quién tiene un cuestionario activo y para generar las claves. */
+/** SeleccionCandidatosRequest */
 export interface SeleccionCandidatosRequest {
   legajos: number[];
 }
 
-/** AltaEvaluacionRequest: para guardar la evaluación y para exportar las claves a Excel. */
+/** AltaEvaluacionRequest */
 export interface AltaEvaluacionRequest {
   codigoPuesto: number;
   /** ClaveCandidatoRequest tiene los mismos campos que ClavesCandidatoDTO. */
@@ -301,8 +300,7 @@ export interface AltaEvaluacionRequest {
 }
 
 //Opciones de respuesta
-
-/** ItemOpcionDTO: un valor posible de la opción (por ejemplo "A VECES"). */
+/** ItemOpcionDTO */
 export interface ItemOpcionDTO {
   idItemOpcion: number;
   ordenVisualizacion: number;
@@ -322,15 +320,63 @@ export interface OpcionDeRespuestaDTO {
   estructuraBloqueada: boolean;
 }
 
-/** ItemOpcionRequest: idItemOpcion null en el alta; en la modificación, el id del ítem. */
+/** ItemOpcionRequest */
 export interface ItemOpcionRequest {
   idItemOpcion: number | null;
   descripcion: string;
 }
 
-/** OpcionDeRespuestaRequest: el orden de los ítems es el de la lista. En la modificación el nombre se ignora. */
+/** OpcionDeRespuestaRequest */
 export interface OpcionDeRespuestaRequest {
   nombre: string;
   descripcion: string | null;
   items: ItemOpcionRequest[];
+}
+
+//Preguntas
+
+/** OpcionDTO */
+export interface OpcionDTO {
+  idItemOpcion: number;
+  ordenVisualizacion: number;
+  descripcion: string;
+  ponderacion: number | null;
+}
+
+/** PreguntaDTO */
+export interface PreguntaDTO {
+  idPregunta: number;
+  nombre: string;
+  /** El texto que lee el candidato. */
+  pregunta: string;
+  descripcion: string | null;
+  codigoCompetencia: number;
+  nombreCompetencia: string;
+  codigoFactor: number;
+  nombreFactor: string;
+  idOpcionDeRespuesta: number;
+  nombreOpcionDeRespuesta: string | null;
+  /** Ordenadas por ordenVisualizacion. */
+  opciones: OpcionDTO[];
+}
+
+/** PonderacionRequest */
+export interface PonderacionRequest {
+  idItemOpcion: number;
+  ponderacion: number;
+}
+
+/** ModificarPreguntaRequest: el factor no se puede cambiar. */
+export interface ModificarPreguntaRequest {
+  nombre: string;
+  pregunta: string;
+  descripcion: string | null;
+  idOpcionDeRespuesta: number;
+  /** Positivas o cero y suman 10. */
+  ponderaciones: PonderacionRequest[];
+}
+
+/** AltaPreguntaRequest */
+export interface AltaPreguntaRequest extends ModificarPreguntaRequest {
+  codigoFactor: number;
 }
