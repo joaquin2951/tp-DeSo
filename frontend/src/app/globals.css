@@ -1342,7 +1342,7 @@ legend.panel-titulo {
   .filtros-candidatos { grid-template-columns: 1fr; }
 }
 
-/* Opciones de respuesta*/
+/* ===== Opciones de respuesta ===== */
 
 .filtros-uno {
   grid-template-columns: minmax(220px, 480px) auto;
@@ -1369,4 +1369,28 @@ fieldset > .alerta-info { margin-bottom: 12px; }
 @media (max-width: 760px) {
   .filtros-uno,
   .fila-agregar-item { grid-template-columns: 1fr; }
+}
+
+/* Pregunta */
+
+.filtros-preguntas {
+  grid-template-columns: minmax(170px, 1fr) minmax(170px, 1fr) minmax(200px, 1.3fr) auto;
+}
+
+/* Texto de la pregunta debajo de su nombre, en el listado */
+.texto-pregunta {
+  display: block;
+  margin-top: 2px;
+  color: var(--texto-suave);
+  font-size: 12px;
+}
+
+.tabla tfoot .fila-suma td {
+  border-top: 2px solid var(--borde);
+  background: var(--superficie-2);
+  font-weight: bold;
+}
+
+@media (max-width: 760px) {
+  .filtros-preguntas { grid-template-columns: 1fr; }
 }
