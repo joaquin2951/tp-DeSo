@@ -299,3 +299,38 @@ export interface AltaEvaluacionRequest {
   /** ClaveCandidatoRequest tiene los mismos campos que ClavesCandidatoDTO. */
   claves: ClavesCandidatoDTO[];
 }
+
+//Opciones de respuesta
+
+/** ItemOpcionDTO: un valor posible de la opción (por ejemplo "A VECES"). */
+export interface ItemOpcionDTO {
+  idItemOpcion: number;
+  ordenVisualizacion: number;
+  descripcion: string;
+}
+
+/** OpcionDeRespuestaDTO */
+export interface OpcionDeRespuestaDTO {
+  idOpcionDeRespuesta: number;
+  nombre: string;
+  descripcion: string | null;
+  /** Ordenados por ordenVisualizacion. */
+  items: ItemOpcionDTO[];
+  /** Preguntas activas que la usan. */
+  cantidadPreguntas: number;
+  /** Si alguna pregunta usa sus ítems: no se pueden agregar, quitar ni reordenar. */
+  estructuraBloqueada: boolean;
+}
+
+/** ItemOpcionRequest: idItemOpcion null en el alta; en la modificación, el id del ítem. */
+export interface ItemOpcionRequest {
+  idItemOpcion: number | null;
+  descripcion: string;
+}
+
+/** OpcionDeRespuestaRequest: el orden de los ítems es el de la lista. En la modificación el nombre se ignora. */
+export interface OpcionDeRespuestaRequest {
+  nombre: string;
+  descripcion: string | null;
+  items: ItemOpcionRequest[];
+}
