@@ -1,11 +1,10 @@
 @startuml
-title CU026 - Completar Cuestionario
+title CU026 - Completar Cuestionario (versión web)
 
 actor Candidato
 
-boundary "PantallaCuestionario\nInstrucciones" as PCI <<boundary>>
-boundary "PantallaCuestionario" as PC <<boundary>>
-boundary "PantallaCuestionario\nFinalizado" as PCF <<boundary>>
+boundary "Página Cuestionario\n(/cuestionario)" as Pag <<boundary>>
+boundary "CuestionarioController\n«REST»" as CC <<boundary>>
 control "GestorDe\nCuestionario" as GC <<control>>
 control "GestorDe\nFactores" as GF <<control>>
 control "GestorDe\nPreguntas" as GPre <<control>>
@@ -18,101 +17,113 @@ database "IResultadoCompetenciaDAO" as RCDAO <<interface>>
 database "IFactorDAO" as FDAO <<interface>>
 database "IPreguntaDAO" as PrDAO <<interface>>
 participant "Cuestionario" as CQ <<entity>>
+participant "EstadoDeCuestionario\n(objeto del estado actual)" as Est <<entity>>
 participant "BloqueCuestionario" as BC <<entity>>
 participant "BloquePregunta" as BP <<entity>>
 participant "RespuestaCandidato" as RC <<entity>>
 participant "ResultadoFactor" as RF <<entity>>
 participant "ResultadoCompetencia" as RComp <<entity>>
 
+note over Pag, CC
+    El Candidato ya inició sesión (autenticación del candidato): su token JWT trae
+    el legajo y el idCuestionario. Ahí se controló el límite de accesos: si lo superó,
+    el cuestionario pasó a INCOMPLETO y no llega a este CU. InterceptorDeAutenticacion
+    valida el token en cada pedido y le pasa esos datos al controller (se omite en el diagrama).
+end note
+
+note over CQ, Est
+    Patrón State: Cuestionario delega cada acción en el objeto de su estado
+    (EstadoActivo, EstadoEnProceso, EstadoCompleto, EstadoIncompleto o
+    EstadoSinContestar). Cada estado decide si la acción se permite y a qué
+    estado pasa; Cuestionario.cambiarEstado(...) registra el cambio.
+end note
+
 
 == Paso 1: El sistema verifica el estado del cuestionario ==
 
-Candidato -> PCI : inicializar(legajo)\n[Autenticacion del Candidato]
-activate PCI
-PCI -> GC : obtenerCuestionarioActivo(legajo)
+Candidato -> Pag : entra a /cuestionario después del login
+activate Pag
+Pag -> CC : POST /api/cuestionario/ingreso
+activate CC
+CC -> GC : obtenerCuestionarioActivo(legajo)
 activate GC
-note right of GC
-    El limite de accesos permitidos ya fue validado al
-    autenticar el Candidato: si se supero, el cuestionario
-    pasa a INCOMPLETO y el candidato no llega a este paso.
-end note
-
 GC -> CQDAO : buscarActivoPorCandidato(legajo)
 activate CQDAO
 CQDAO --> GC : cuestionario: Cuestionario
 deactivate CQDAO
-
 GC -> CfgDAO : obtener()
 activate CfgDAO
 CfgDAO --> GC : configuracion: ConfiguracionSistema
 deactivate CfgDAO
 
-GC -> GC : verificarLimiteTiempo(cuestionario)
-GC -> GC : verificarLimiteTiempoActivo(cuestionario)
-
-alt 1.A - EN_PROCESO y se supero el tiempo maximo para completarlo
-    GC -> GC : actualizarEstado(cuestionario, INCOMPLETO)
-    GC -> CQDAO : modificar(cuestionario)
-    activate CQDAO
-    CQDAO --> GC : ok
-    deactivate CQDAO
-else 1.B - ACTIVO y se supero el tiempo maximo para iniciarlo
-    GC -> GC : actualizarEstado(cuestionario, SIN_CONTESTAR)
-    GC -> CQDAO : modificar(cuestionario)
-    activate CQDAO
-    CQDAO --> GC : ok
-    deactivate CQDAO
+GC -> CQ : registrarIngreso(configuracion, ahora)
+activate CQ
+CQ -> Est : registrarIngreso(cuestionario, configuracion, ahora)
+activate Est
+alt 1.A - EN_PROCESO y se superó el tiempo máximo para completarlo
+    Est -> CQ : cambiarEstado(INCOMPLETO, ahora)
+    Est --> CQ : vencido = true
+else 1.B - ACTIVO y se superó el tiempo máximo para iniciarlo
+    Est -> CQ : cambiarEstado(SIN_CONTESTAR, ahora)
+    Est --> CQ : vencido = true
 else Cuestionario vigente
-    GC -> CQ : setCantidadAccesos(cantidadAccesos + 1)
-    GC -> CQ : setFechaHoraUltimoIngreso(ahora)
-    GC -> CQDAO : modificar(cuestionario)
-    activate CQDAO
-    CQDAO --> GC : ok
-    deactivate CQDAO
+    Est -> CQ : registrarAcceso(ahora)
+    note right : cantidadAccesos + 1 y\nfechaHoraUltimoIngreso = ahora
+    Est --> CQ : vencido = false
 end
-
-GC --> PCI : cuestionario: CuestionarioDTO
+deactivate Est
+CQ --> GC : vencido: boolean
+deactivate CQ
+GC -> CQDAO : modificar(cuestionario)
+activate CQDAO
+CQDAO --> GC : ok
+deactivate CQDAO
+GC --> CC : cuestionario: CuestionarioDTO\n(estado, tiempo máximo, fecha de referencia si venció)
 deactivate GC
+CC --> Pag : 200 CuestionarioDTO (JSON)
+deactivate CC
 
 alt estado = INCOMPLETO
-    PCI --> Candidato : "Se excedio el limite de tiempo de su ultimo intento\ndel cuestionario. Fecha de realizacion: DD/MM HH:MM:SS"
+    Pag --> Candidato : "Se excedió el límite de tiempo de su último intento\ndel cuestionario. Fecha de realización: DD/MM HH:MM:SS"
 else estado = SIN_CONTESTAR
-    PCI --> Candidato : "Ha excedido el limite de tiempo para empezar\nel cuestionario. Fecha limite: DD/MM HH:MM:SS"
+    Pag --> Candidato : "Ha excedido el límite de tiempo para empezar\nel cuestionario. Fecha límite: DD/MM HH:MM:SS"
 else Cuestionario vigente
-    PCI -> PCI : presentarInstrucciones()
-    PCI --> Candidato : presenta pantalla de instrucciones\n"Responda las preguntas en un lapso de N minutos"
+    Pag --> Candidato : presenta las instrucciones\n"Responda las preguntas en un lapso de N minutos"
 
+    == Paso 2: El Candidato lee las instrucciones ==
 
-    == Paso 2: El candidato lee las instrucciones ==
-
-    break 2.A - El candidato presiona Cancelar
-        Candidato -> PCI : escucharClickCancelar()
-        PCI --> Candidato : el CU termina
+    break 2.A - El Candidato presiona Cancelar
+        Candidato -> Pag : presiona Cancelar
+        Pag --> Candidato : cierra la sesión y el CU termina
     end
 
-    Candidato -> PCI : escucharClickAceptar()
-
+    Candidato -> Pag : presiona Aceptar
 
     == Paso 3: Armado del cuestionario ==
 
-    PCI -> GC : iniciarCuestionario(idCuestionario)
+    Pag -> CC : POST /api/cuestionario/inicio
+    activate CC
+    CC -> GC : iniciarCuestionario(idCuestionario)
     activate GC
     GC -> CQDAO : buscarPorId(idCuestionario)
     activate CQDAO
     CQDAO --> GC : cuestionario: Cuestionario
     deactivate CQDAO
+    GC -> CQ : iniciar(ahora, armarBloques)
+    activate CQ
+    CQ -> Est : iniciar(cuestionario, ahora, armarBloques)
+    activate Est
 
-    alt 3.A - Primer ingreso (estado ACTIVO)
+    alt 3.A - Primer ingreso (estado ACTIVO: EstadoActivo)
+        Est -> GC : armarBloques()
         note right of GC
             Las competencias se obtienen navegando
             Cuestionario > Evaluacion > Puesto > PuestoCompetencia.
         end note
-
         GC -> CfgDAO : obtener()
         activate CfgDAO
         CfgDAO --> GC : configuracion: ConfiguracionSistema
         deactivate CfgDAO
-
         loop Por cada competencia del puesto
             GC -> GF : buscarFactoresPorCompetencia(codigoCompetencia)
             activate GF
@@ -122,7 +133,6 @@ else Cuestionario vigente
             deactivate FDAO
             GF --> GC : factores: Factor[]
             deactivate GF
-
             loop Por cada factor activo de la competencia
                 GC -> GPre : buscarPreguntasPorFactor(codigoFactor)
                 activate GPre
@@ -138,92 +148,91 @@ else Cuestionario vigente
                 end note
             end
         end
-
         note right of GC
             Mezcla las preguntas seleccionadas al azar y las agrupa
             en bloques de preguntasPorBloque preguntas.
         end note
-
         loop Por cada bloque
             GC -> BC ** : new BloqueCuestionario(numeroBloque, cuestionario)
             loop Por cada pregunta del bloque
                 GC -> BP ** : new BloquePregunta(orden, bloque, pregunta)
             end
             GC -> BDAO : guardar(bloque)
-            note right : persiste el bloque y sus\nBloquePregunta (composicion)
+            note right : persiste el bloque y sus\nBloquePregunta (composición)
             activate BDAO
             BDAO --> GC : ok
             deactivate BDAO
         end
-
-        GC -> GC : actualizarEstado(cuestionario, EN_PROCESO)
-        GC -> CQ : setFechaHoraInicio(ahora)
-        GC -> CQDAO : modificar(cuestionario)
-        activate CQDAO
-        CQDAO --> GC : ok
-        deactivate CQDAO
-    else 3.B - Reingreso (estado EN_PROCESO)
-        note right of GC
-            El cuestionario ya tiene bloques y preguntas asignados:
-            solo se recupera el progreso.
+        Est -> CQ : cambiarEstado(EN_PROCESO, ahora)
+        Est -> CQ : registrarInicio(ahora)
+    else 3.B - Reingreso (estado EN_PROCESO: EstadoEnProceso)
+        note right of Est
+            Solo controla que no se haya terminado el tiempo:
+            el cuestionario ya tiene sus bloques y se recupera el progreso.
+            Si el tiempo se agotó, pasa a INCOMPLETO y la API
+            responde 409 "Se terminó el tiempo para completar el cuestionario".
         end note
     end
+    deactivate Est
+    deactivate CQ
 
+    GC -> CQDAO : modificar(cuestionario)
+    activate CQDAO
+    CQDAO --> GC : ok
+    deactivate CQDAO
     GC -> GC : obtenerPrimerBloquePendiente(cuestionario)
     GC -> BDAO : buscarPorCuestionario(idCuestionario)
     activate BDAO
     BDAO --> GC : bloques: BloqueCuestionario[]
     deactivate BDAO
-    GC --> PCI : bloque: BloqueCuestionarioDTO
+    GC --> CC : bloque: BloqueCuestionarioDTO
     deactivate GC
-
-    PCI -> PC : inicializar(datosBloque: BloqueCuestionarioDTO)
-    activate PC
-    deactivate PCI
-
+    CC --> Pag : 200 BloqueCuestionarioDTO (JSON)
+    deactivate CC
 
     == Paso 4: El sistema presenta el bloque sin responder ==
 
-    PC --> Candidato : presenta el bloque actual ("Bloque N de M")\ncon sus preguntas y las opciones de respuesta,\ny el reloj de tiempo restante
+    Pag --> Candidato : presenta el bloque actual ("Bloque N de M") con sus preguntas,\nlas opciones de respuesta y el reloj de tiempo restante
 
+    == Paso 5: El Candidato responde las preguntas del bloque ==
 
-    == Paso 5: El candidato responde las preguntas del bloque ==
-
-    break 5.A - Se agota el tiempo maximo del cuestionario
-        PC -> PC : forzarCierrePorTiempoExpirado()
-        PC -> GC : finalizarCuestionario(idCuestionario)
-        activate GC
-        GC --> PC : ok  (queda INCOMPLETO si faltan bloques por responder)
-        deactivate GC
-        PC -> PC : mostrarPopUpFinalizacionCuestionario()
-        PC -> PCF : abre la pantalla
-        activate PCF
-        PCF --> Candidato : "Cuestionario Finalizado"
-        deactivate PCF
+    break 5.A - Se agota el tiempo máximo del cuestionario
+        Pag -> CC : POST /api/cuestionario/finalizacion\n(lo dispara el reloj de la página)
+        activate CC
+        CC -> GC : finalizarCuestionario(idCuestionario)
+        GC --> CC : ok (queda INCOMPLETO si faltan bloques por responder)
+        CC --> Pag : 204
+        deactivate CC
+        Pag --> Candidato : "Cuestionario Finalizado"
     end
 
-    Candidato -> PC : escucharClickSiguiente()\n[en el ultimo bloque el boton muestra "Finalizar"]
-    PC -> PC : capturarRespuestasUsuario()
-
-    PC -> GC : guardarRespuestasBloque(idCuestionario, nroBloque,\nrespuestas: RespuestaCandidatoDTO[])
+    Candidato -> Pag : presiona Siguiente\n[en el último bloque el botón dice "Finalizar"]
+    Pag -> CC : POST /api/cuestionario/bloques/{nroBloque}/respuestas\nRespuestasBloqueRequest(respuestas: RespuestaRequest[])
+    activate CC
+    CC -> GC : guardarRespuestasBloque(idCuestionario, nroBloque,\nrespuestas: RespuestaCandidatoDTO[])
     activate GC
     GC -> CQDAO : buscarPorId(idCuestionario)
     activate CQDAO
     CQDAO --> GC : cuestionario: Cuestionario
     deactivate CQDAO
+    GC -> CQ : responderBloque(ahora)
+    activate CQ
+    CQ -> Est : responderBloque(cuestionario, ahora)
+    note right : EstadoEnProceso controla el tiempo;\nen otro estado la API responde 409
+    CQ --> GC : ok
+    deactivate CQ
     GC -> BDAO : buscarPorCuestionario(idCuestionario)
     activate BDAO
     BDAO --> GC : bloques: BloqueCuestionario[]
     deactivate BDAO
-
     loop Por cada RespuestaCandidatoDTO
         GC -> RC ** : new RespuestaCandidato(bloquePregunta, opcion, ahora)
     end
-
     GC -> BC : validarBloqueRespondido()
+    activate BC
     BC --> GC : respondido: boolean
-
-    alt 6.A - El candidato no respondio todas las preguntas del bloque
+    deactivate BC
+    alt 6.A - El Candidato no respondió todas las preguntas del bloque
         note over GC : resultado = ResultadoGuardadoBloqueDTO(preguntasSinResponder = true)\n(no se guarda ninguna respuesta del bloque)
     else Bloque completamente respondido
         loop Por cada RespuestaCandidato
@@ -238,86 +247,95 @@ else Cuestionario vigente
         BDAO --> GC : ok
         deactivate BDAO
         GC -> GC : obtenerPrimerBloquePendiente(cuestionario)
-        note over GC : resultado = ResultadoGuardadoBloqueDTO(siguienteBloque)\n(siguienteBloque es nulo si era el ultimo)
+        note over GC : resultado = ResultadoGuardadoBloqueDTO(siguienteBloque)\n(siguienteBloque es nulo si era el último)
     end
-
-    GC --> PC : resultado: ResultadoGuardadoBloqueDTO
+    GC --> CC : resultado: ResultadoGuardadoBloqueDTO
     deactivate GC
+    CC --> Pag : 200 ResultadoGuardadoBloqueDTO (JSON)
+    deactivate CC
 
     alt 6.A - resultado.preguntasSinResponder
-        PC --> Candidato : MSG26_01 "Complete todas las preguntas\nantes de continuar con el cuestionario"
+        Pag --> Candidato : MSG26_01 "Complete todas las preguntas\nantes de continuar con el cuestionario"
     else 7.A - Quedan bloques por responder (resultado.siguienteBloque)
-        PC --> Candidato : MSG26_02 "Ha respondido todas las preguntas\ndel bloque N de M"
-        PC -> PC : inicializar(datosBloque: BloqueCuestionarioDTO)
-        PC --> Candidato : presenta el siguiente bloque\nEl CU continua en el paso 5
-    else 8.A - Era el ultimo bloque
+        Pag --> Candidato : MSG26_02 "Ha respondido todas las preguntas\ndel bloque N de M"
+        Pag --> Candidato : presenta el siguiente bloque\nEl CU continúa en el paso 5
+    else 8.A - Era el último bloque
 
+        == Paso 8: Finalización y cálculo de puntajes ==
 
-        == Paso 8: Finalizacion y calculo de puntajes ==
-
-        PC -> GC : finalizarCuestionario(idCuestionario)
+        Pag -> CC : POST /api/cuestionario/finalizacion
+        activate CC
+        CC -> GC : finalizarCuestionario(idCuestionario)
         activate GC
         GC -> CQDAO : buscarPorId(idCuestionario)
         activate CQDAO
         CQDAO --> GC : cuestionario: Cuestionario
         deactivate CQDAO
-
-        GC -> GC : calcularPuntajes(cuestionario)
-        GC -> RDAO : buscarPorCuestionario(idCuestionario)
-        activate RDAO
-        RDAO --> GC : respuestas: RespuestaCandidato[]
-        deactivate RDAO
-
-        loop Por cada competencia del puesto
-            GC -> GF : buscarFactoresPorCompetencia(codigoCompetencia)
-            activate GF
-            GF -> FDAO : buscarPorCompetencia(codigoCompetencia)
-            activate FDAO
-            FDAO --> GF : factores: Factor[]
-            deactivate FDAO
-            GF --> GC : factores: Factor[]
-            deactivate GF
-
-            loop Por cada factor de la competencia que entro en el cuestionario
+        GC -> BDAO : buscarPorCuestionario(idCuestionario)
+        activate BDAO
+        BDAO --> GC : bloques: BloqueCuestionario[]
+        deactivate BDAO
+        note right of GC : todosRespondidos = no queda ningún bloque pendiente
+        GC -> CQ : finalizar(todosRespondidos, ahora, calcularPuntajes)
+        activate CQ
+        CQ -> Est : finalizar(cuestionario, todosRespondidos, ahora, calcularPuntajes)
+        activate Est
+        alt Todos los bloques respondidos (EstadoEnProceso)
+            Est -> GC : calcularPuntajes()
+            GC -> RDAO : buscarPorCuestionario(idCuestionario)
+            activate RDAO
+            RDAO --> GC : respuestas: RespuestaCandidato[]
+            deactivate RDAO
+            loop Por cada competencia del puesto
+                GC -> GF : buscarFactoresPorCompetencia(codigoCompetencia)
+                activate GF
+                GF -> FDAO : buscarPorCompetencia(codigoCompetencia)
+                activate FDAO
+                FDAO --> GF : factores: Factor[]
+                deactivate FDAO
+                GF --> GC : factores: Factor[]
+                deactivate GF
+                loop Por cada factor de la competencia que entró en el cuestionario
+                    note right of GC
+                        Puntaje del factor = suma de las ponderaciones de las
+                        opciones elegidas en sus preguntas / 2.
+                    end note
+                    GC -> RF ** : new ResultadoFactor(cuestionario, factor, puntajeObtenido)
+                    GC -> RFDAO : guardar(resultadoFactor)
+                    activate RFDAO
+                    RFDAO --> GC : ok
+                    deactivate RFDAO
+                end
                 note right of GC
-                    Puntaje del factor = suma de las ponderaciones de las
-                    opciones elegidas en sus preguntas / 2.
+                    Puntaje de la competencia = promedio de los puntajes
+                    de sus factores evaluados.
                 end note
-                GC -> RF ** : new ResultadoFactor(cuestionario, factor, puntajeObtenido)
-                GC -> RFDAO : guardar(resultadoFactor)
-                activate RFDAO
-                RFDAO --> GC : ok
-                deactivate RFDAO
+                GC -> RComp ** : new ResultadoCompetencia(cuestionario, competencia, puntajeObtenido)
+                GC -> RCDAO : guardar(resultadoCompetencia)
+                activate RCDAO
+                RCDAO --> GC : ok
+                deactivate RCDAO
             end
-
-            note right of GC
-                Puntaje de la competencia = promedio de los puntajes
-                de sus factores evaluados.
-            end note
-            GC -> RComp ** : new ResultadoCompetencia(cuestionario, competencia, puntajeObtenido)
-            GC -> RCDAO : guardar(resultadoCompetencia)
-            activate RCDAO
-            RCDAO --> GC : ok
-            deactivate RCDAO
+            Est -> CQ : cambiarEstado(COMPLETO, ahora)
+        else Quedaron bloques sin responder
+            Est -> CQ : cambiarEstado(INCOMPLETO, ahora)
         end
-
-        GC -> GC : actualizarEstado(cuestionario, COMPLETO)
-        GC -> CQ : setFechaFinalizacion(hoy)
-        GC -> CQ : setHoraFinalizacion(ahora)
+        Est -> CQ : registrarFinalizacion(ahora)
+        note right : fechaFinalizacion = hoy,\nhoraFinalizacion = ahora
+        deactivate Est
+        deactivate CQ
         GC -> CQDAO : modificar(cuestionario)
         activate CQDAO
         CQDAO --> GC : ok
         deactivate CQDAO
-        GC --> PC : ok
+        GC --> CC : ok
         deactivate GC
-
-        PC -> PC : mostrarPopUpFinalizacionCuestionario()
-        PC -> PCF : abre la pantalla
-        activate PCF
-        PCF --> Candidato : "Cuestionario Finalizado\n¡Gracias por su tiempo!"
-        deactivate PCF
+        CC --> Pag : 204
+        deactivate CC
+        Pag --> Candidato : "Cuestionario Finalizado\n¡Gracias por su tiempo!"
     end
-    deactivate PC
 end
+
+deactivate Pag
 
 @enduml

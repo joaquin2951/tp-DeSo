@@ -1,4 +1,4 @@
-# Capit@l Humano — Frontend (Next.js)
+# Capit@l Humano — Frontend
 
 ## Cómo levantarlo
 
@@ -18,18 +18,18 @@
 | `src/app/` | Las pantallas. Cada carpeta es una ruta: `login/`, `consultor/`, `cuestionario/` |
 | `src/app/consultor/layout.tsx` | Marco del consultor: encabezado + menú lateral + protección de la ruta |
 | `src/componentes/` | Piezas reutilizables: `CampoTexto`, `Alerta`, `Cargando`, `ModalConfirmacion`, `RutaProtegida`, etc. |
-| `src/lib/api.ts` | Cliente de la API. **Todo pedido al backend pasa por acá** (`api.get`, `api.post`, ...) |
+| `src/lib/api.ts` | Cliente de la API. (`api.get`, `api.post`, ...) |
 | `src/lib/sesion.ts` | Sesión del usuario (token en localStorage) y el hook `useSesion()` |
 | `src/lib/rutas.ts` | Todas las URL del frontend |
 | `src/servicios/` | Una función por endpoint, agrupadas por caso de uso (ej. `autenticacion.ts`) |
 | `src/tipos/api.ts` | Tipos TypeScript que copian los DTO del backend |
-| `src/app/globals.css` | Estilos (mismos colores que los .css de JavaFX) |
+| `src/app/globals.css` | Estilos |
 
-## Cómo agregar una pantalla (ejemplo: Puestos)
+## Cómo agregamos una pantalla (por ejemplo: Puestos)
 
 1. Tipos en `src/tipos/api.ts` (`PuestoDTO`, `PuestoRequest`...).
 2. Servicio en `src/servicios/puestos.ts`: `export const buscarPuestos = () => api.get<PuestoDTO[]>("/api/puestos")`.
 3. Pantalla en `src/app/consultor/puestos/page.tsx`. Ya queda protegida y con el menú por el layout.
 4. Errores: `catch (e) { setError(mensajeDeError(e)); if (e instanceof ErrorDeApi) setErroresCampos(e.campos) }`.
 
-Antes de subir cambios: `npm run lint` y `npm run build`.
+Antes de subir cambios hacemos: `npm run lint` y `npm run build`.

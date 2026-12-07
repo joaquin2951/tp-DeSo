@@ -1,207 +1,203 @@
 @startuml
-title CU028 - Emitir Orden de Merito
+title CU028 - Emitir Orden de Mérito (versión web)
 
 actor Consultor
 
-boundary "PantallaPrincipal" as PP <<boundary>>
-boundary "PantallaOrden\nDeMerito" as POM <<boundary>>
-boundary "PantallaSeleccion\nEvaluaciones" as PSE <<boundary>>
-boundary "PantallaEmitir\nOrdenDeMerito" as PEOM <<boundary>>
-control "GestorDeOrden\nDeMerito" as GODM <<control>>
+boundary "Página Orden de Mérito\n(/consultor/orden-de-merito)" as Pag <<boundary>>
+boundary "OrdenDeMeritoController\n«REST»" as OC <<boundary>>
+control "GestorDe\nOrdenDeMerito" as GOM <<control>>
 control "GestorDe\nPuestos" as GP <<control>>
 database "IPuestoDAO" as PDAO <<interface>>
 database "IEvaluacionDAO" as EDAO <<interface>>
 database "ICuestionarioDAO" as CQDAO <<interface>>
 database "IResultadoCompetenciaDAO" as RCDAO <<interface>>
 database "IRespuestaCandidatoDAO" as RDAO <<interface>>
-participant "OrdenDeMeritoDTO" as OMDTO <<dto>>
-participant "ReporteOrdenDeMerito" as ROM <<entity>>
+participant "OrdenDeMeritoDTO" as OM
+participant "reporte: Reportable\n(ReporteOrdenDeMerito,\nsubclase de ReporteHtml)" as ROM <<entity>>
+
+note over Pag, OC
+    Cada pedido HTTP lleva el token JWT del consultor.
+    InterceptorDeAutenticacion lo valida antes de llegar
+    al controller (se omite en el diagrama).
+end note
 
 
-== Paso 1-2: El Consultor desea emitir el orden de merito ==
+== Paso 1-2: Búsqueda del puesto ==
 
-Consultor -> PP : escucharClickOrdenDeMeritos()
-activate PP
-PP -> POM ** : new PantallaOrdenDeMerito()
-activate POM
-PP --> Consultor : presenta pantalla con filtros de busqueda\n(Codigo, Nombre del Puesto, Empresa)
-deactivate PP
-
-
-== Paso 3: Busqueda de puestos ==
-
-Consultor -> POM : escucharClickBuscar()
-POM -> GODM : buscarPuestosParaOrdenMerito(codigo, nombre, empresa)
-activate GODM
-GODM -> GP : buscarPuestos(codigo, nombre, empresa)
+Consultor -> Pag : elige "Orden de mérito" en el menú lateral
+activate Pag
+Pag --> Consultor : presenta los filtros de búsqueda\n(código, nombre del puesto y empresa)
+Consultor -> Pag : ingresa criterios (opcionales) y presiona Buscar
+Pag -> OC : GET /api/orden-de-merito/puestos?codigo&nombre&empresa
+activate OC
+OC -> GOM : buscarPuestosParaOrdenMerito(codigo, nombre, empresa)
+activate GOM
+GOM -> GP : buscarPuestos(codigo, nombre, empresa)
 activate GP
 GP -> PDAO : buscarPorFiltros(codigo, nombre, empresa)
 activate PDAO
 PDAO --> GP : puestos: Puesto[]
 deactivate PDAO
-GP --> GODM : puestos: Puesto[]
+GP --> GOM : puestos: Puesto[]
 deactivate GP
-
-loop Por cada puesto encontrado
-    GODM -> EDAO : buscarPorPuesto(codigoPuesto)
+loop Por cada puesto
+    GOM -> EDAO : buscarPorPuesto(codigoPuesto)
     activate EDAO
-    EDAO --> GODM : evaluaciones: Evaluacion[]
+    EDAO --> GOM : evaluaciones: Evaluacion[]
     deactivate EDAO
-    loop Por cada evaluacion del puesto
-        GODM -> CQDAO : buscarPorEvaluacion(idEvaluacion)
+    loop Por cada evaluación del puesto
+        GOM -> CQDAO : buscarPorEvaluacion(idEvaluacion)
         activate CQDAO
-        CQDAO --> GODM : cuestionarios: Cuestionario[]
+        CQDAO --> GOM : cuestionarios: Cuestionario[]
         deactivate CQDAO
     end
+    note right of GOM : cuenta candidatos evaluados\ny cuestionarios completos
 end
+GOM --> OC : puestos: PuestoOrdenMeritoDTO[]
+deactivate GOM
+OC --> Pag : 200 PuestoOrdenMeritoDTO[] (JSON)
+deactivate OC
+Pag --> Consultor : muestra la grilla de puestos
 
-GODM --> POM : puestos: PuestoOrdenMeritoDTO[]
-deactivate GODM
-POM --> Consultor : muestra grilla de puestos\n(Codigo, Puesto, Empresa, Candidatos, Evaluaciones Completas)
+== Paso 3-4: Selección del puesto y de las evaluaciones ==
 
-
-== Paso 4: Seleccion del puesto ==
-
-break 2.A - El Consultor presiona Cancelar
-    Consultor -> POM : escucharClickCancelar()
-    POM --> Consultor : el CU termina
-end
-
-Consultor -> POM : selecciona un puesto y\nescucharClickEmitirOrdenDeMeritos()
-
-
-== Paso 5: Seleccion de evaluaciones ==
-
-POM -> GODM : seleccionarEvaluaciones(codigoPuesto)
-activate GODM
-GODM -> EDAO : buscarPorPuesto(codigoPuesto)
-activate EDAO
-EDAO --> GODM : evaluaciones: Evaluacion[]
-deactivate EDAO
-
-loop Por cada evaluacion
-    GODM -> CQDAO : buscarPorEvaluacion(idEvaluacion)
-    activate CQDAO
-    CQDAO --> GODM : cuestionarios: Cuestionario[]
-    deactivate CQDAO
-end
-
-GODM --> POM : evaluaciones: EvaluacionDTO[]
-deactivate GODM
-
-break 6.A - El puesto no posee evaluaciones
-    POM --> Consultor : MSG028_01 "El puesto seleccionado no posee evaluaciones"
-end
-
-POM -> PSE : inicializar(puesto: PuestoOrdenMeritoDTO,\nevaluaciones: EvaluacionDTO[])
-activate PSE
-PSE --> Consultor : presenta ventana emergente "Seleccionar Evaluaciones"\ncon la opcion TODAS y la lista de evaluaciones
-
-
-== Paso 6: El Consultor selecciona evaluaciones ==
-
-opt El Consultor tilda "Todas"
-    Consultor -> PSE : tilda chkTodos
-    PSE --> Consultor : autoselecciona todas las evaluaciones de la lista
-end
-
-opt El Consultor tilda evaluaciones particulares
-    Consultor -> PSE : tilda evaluaciones individuales
-end
-
-break 6.B - El Consultor presiona Cancelar
-    Consultor -> PSE : escucharClickCancelar()
-    PSE --> Consultor : cierra la ventana y retorna al paso 4
-    deactivate PSE
-end
-
-Consultor -> PSE : escucharClickAceptar()
-
-break El Consultor no selecciono ninguna evaluacion
-    PSE --> Consultor : "Debe seleccionar al menos una evaluacion."
-end
-
-
-== Paso 7: Generacion del orden de merito ==
-
-PSE -> GODM : generarOrdenDeMerito(codigoPuesto,\nevaluaciones: EvaluacionDTO[])
-activate GODM
-
-GODM -> GP : buscarPuestoPorCodigo(codigoPuesto)
+Consultor -> Pag : selecciona un puesto
+Pag -> OC : GET /api/orden-de-merito/puestos/{codigoPuesto}/evaluaciones
+activate OC
+OC -> GOM : seleccionarEvaluaciones(codigoPuesto)
+activate GOM
+GOM -> GP : buscarPuestoPorCodigo(codigoPuesto)
 activate GP
 GP -> PDAO : buscarPorCodigo(codigoPuesto)
 activate PDAO
 PDAO --> GP : puesto: Puesto
 deactivate PDAO
-GP --> GODM : puesto: Puesto
+GP --> GOM : puesto: Puesto
 deactivate GP
-
-loop Por cada evaluacion seleccionada
-    GODM -> CQDAO : buscarPorEvaluacion(idEvaluacion)
+note right of GOM : si el puesto no existe,\nla API responde 404
+GOM -> EDAO : buscarPorPuesto(codigoPuesto)
+activate EDAO
+EDAO --> GOM : evaluaciones: Evaluacion[]
+deactivate EDAO
+loop Por cada evaluación
+    GOM -> CQDAO : buscarPorEvaluacion(idEvaluacion)
     activate CQDAO
-    CQDAO --> GODM : cuestionarios: Cuestionario[]
+    CQDAO --> GOM : cuestionarios: Cuestionario[]
     deactivate CQDAO
+end
+GOM --> OC : evaluaciones: EvaluacionDTO[]\n(número, fecha y cantidad de candidatos)
+deactivate GOM
+OC --> Pag : 200 EvaluacionDTO[] (JSON)
+deactivate OC
 
-    loop Por cada cuestionario
-        opt El cuestionario esta COMPLETO
-            GODM -> RCDAO : buscarPorCuestionario(idCuestionario)
-            activate RCDAO
-            RCDAO --> GODM : resultados: ResultadoCompetencia[]
-            deactivate RCDAO
-            GODM -> RDAO : buscarPorCuestionario(idCuestionario)
-            activate RDAO
-            RDAO --> GODM : respuestas: RespuestaCandidato[]
-            deactivate RDAO
-            note right of GODM
-                Con las respuestas se calcula el maximo posible
-                de cada competencia (mayor ponderacion de cada
-                pregunta contestada) para llevar el puntaje
-                final a la escala de 0 a 100.
-            end note
+alt 4.A - El puesto no tiene evaluaciones
+    Pag --> Consultor : "El puesto no tiene evaluaciones."\n(el botón Generar queda deshabilitado)
+else El puesto tiene evaluaciones
+    Pag --> Consultor : muestra las evaluaciones con casillas\n("TODAS" marcada por defecto)
+    Consultor -> Pag : marca o desmarca evaluaciones y presiona Generar
+
+    break 4.B - No se seleccionó ninguna evaluación
+        Pag --> Consultor : "Debe seleccionar al menos una evaluación."
+    end
+
+    == Paso 5-6: Generación del orden de mérito ==
+
+    Pag -> OC : POST /api/orden-de-merito\nOrdenDeMeritoRequest(codigoPuesto, idsEvaluacion)
+    activate OC
+    OC -> GOM : generarOrdenDeMerito(codigoPuesto, idsEvaluacion)
+    activate GOM
+    GOM -> GP : buscarPuestoPorCodigo(codigoPuesto)
+    activate GP
+    GP -> PDAO : buscarPorCodigo(codigoPuesto)
+    activate PDAO
+    PDAO --> GP : puesto: Puesto
+    deactivate PDAO
+    GP --> GOM : puesto: Puesto
+    deactivate GP
+    GOM -> GOM : evaluacionesDelPuesto(puesto, idsEvaluacion)
+    loop Por cada id de evaluación elegido
+        GOM -> EDAO : findById(idEvaluacion)
+        activate EDAO
+        EDAO --> GOM : evaluacion: Evaluacion
+        deactivate EDAO
+    end
+    note right of GOM
+        Lista vacía: 400 "Seleccione al menos una evaluación".
+        Evaluación inexistente: 404. Evaluación de otro puesto: 400.
+    end note
+
+    loop Por cada evaluación elegida
+        GOM -> CQDAO : buscarPorEvaluacion(idEvaluacion)
+        activate CQDAO
+        CQDAO --> GOM : cuestionarios: Cuestionario[]
+        deactivate CQDAO
+        loop Por cada cuestionario
+            alt El cuestionario está COMPLETO
+                GOM -> GOM : calcularPuntajeFinal(cuestionario, puesto)
+                GOM -> RCDAO : buscarPorCuestionario(idCuestionario)
+                activate RCDAO
+                RCDAO --> GOM : resultados: ResultadoCompetencia[]
+                deactivate RCDAO
+                GOM -> RDAO : buscarPorCuestionario(idCuestionario)
+                activate RDAO
+                RDAO --> GOM : respuestas: RespuestaCandidato[]
+                deactivate RDAO
+                note right of GOM
+                    Puntaje final = promedio, sobre las competencias del puesto,
+                    de (puntaje obtenido / máximo posible) x 100.
+                    APROBADO si alcanza el puntaje mínimo en todas
+                    las competencias; si no, NO_APROBADO.
+                end note
+            else ACTIVO, EN_PROCESO, INCOMPLETO o SIN_CONTESTAR
+                note right of GOM : se lista sin puntaje, con su estado
+            end
         end
+    end
+    GOM -> GOM : ordena aprobados y no aprobados por puntaje\n(desc.) y apellido; el resto por estado y apellido
+    GOM -> GOM : asignarPosiciones(aprobados)
+    GOM -> GOM : asignarPosiciones(noAprobados)
+    GOM -> OM ** : new OrdenDeMeritoDTO(puesto, fecha, postulantes,\nevaluaciones, lineas)
+    GOM --> OC : orden: OrdenDeMeritoDTO
+    deactivate GOM
+    OC --> Pag : 200 OrdenDeMeritoDTO (JSON)
+    deactivate OC
+    Pag --> Consultor : muestra el orden de mérito en 3 tablas:\naprobados, no aprobados y sin puntaje
+
+    == Paso 7: Impresión del orden de mérito ==
+
+    opt El Consultor presiona Imprimir
+        Consultor -> Pag : presiona Imprimir
+        Pag -> Pag : abre una pestaña nueva en el mismo clic
+        Pag -> OC : POST /api/orden-de-merito/imprimible\nOrdenDeMeritoRequest(codigoPuesto, idsEvaluacion)
+        activate OC
+        OC -> GOM : emitirOrdenDeMerito(codigoPuesto, idsEvaluacion)
+        activate GOM
+        GOM -> GOM : generarOrdenDeMerito(codigoPuesto, idsEvaluacion)
+        note right of GOM : mismo cálculo del paso 5-6
+        GOM -> ROM ** : new ReporteOrdenDeMerito(orden)
+        GOM -> ROM : emitirReporte()
+        activate ROM
+        note right of ROM
+            Template Method: ReporteHtml.emitirReporte() es final y fija
+            los pasos; la subclase completa los métodos abstractos
+            titulo(), escribirEncabezado(...), escribirCuerpo(...) y nombreBase().
+        end note
+        ROM -> ROM : abrirDocumento(html)
+        ROM -> ROM : escribirTitulo(html)
+        ROM -> ROM : escribirEncabezado(html)
+        ROM -> ROM : escribirCuerpo(html)
+        ROM -> ROM : cerrarDocumento(html)
+        ROM --> GOM : archivo: ArchivoGenerado(\n"OrdenDeMerito_<puesto>_aaaaMMdd_HHmmss.html",\n"text/html; charset=UTF-8", contenido)
+        deactivate ROM
+        GOM --> OC : archivo: ArchivoGenerado
+        deactivate GOM
+        OC -> OC : Descargas.descargar(archivo)
+        OC --> Pag : 200 text/html\nContent-Disposition: attachment; filename=...
+        deactivate OC
+        Pag --> Consultor : carga el reporte en la pestaña nueva y\nabre el diálogo de impresión del navegador
     end
 end
 
-note right of GODM
-    Para cada cuestionario COMPLETO se compara el puntaje de cada
-    competencia con el puntajeMinimo del puesto (PuestoCompetencia):
-    si cumple todas es Aprobado, si no es No Aprobado.
-    Puntaje final (0 a 100) = promedio, entre las competencias
-    del puesto, de lo obtenido sobre lo maximo posible.
-    Los cuestionarios no completos se agrupan por estado.
-    Se ordena por puntaje final descendente y se asigna la posicion.
-end note
-
-GODM -> OMDTO ** : new OrdenDeMeritoDTO(codigoPuesto, nombrePuesto,\nnombreEmpresa, fechaGeneracion, cantidadPostulantes,\nevaluaciones: String[], lineasRanking: LineaOrdenDeMeritoDTO[])
-GODM --> PSE : ordenDeMerito: OrdenDeMeritoDTO
-deactivate GODM
-
-PSE -> PEOM : inicializar(datosOrden: OrdenDeMeritoDTO)
-activate PEOM
-deactivate PSE
-PEOM --> Consultor : presenta el reporte con: puesto y empresa,\nevaluaciones seleccionadas, ranking de Aprobados,\nNo Aprobados y resto de los candidatos
-
-
-== Paso 8-9: Impresion del reporte ==
-
-alt 8.A - El Consultor presiona Cancelar
-    Consultor -> PEOM : escucharClickCancelar()
-    PEOM --> POM : retorna a PantallaOrdenDeMerito
-else El Consultor presiona Imprimir
-    Consultor -> PEOM : escucharClickImprimir()
-    PEOM -> GODM : imprimirOrdenDeMerito(orden: OrdenDeMeritoDTO)
-    activate GODM
-    GODM -> ROM ** : new ReporteOrdenDeMerito(orden)
-    GODM -> ROM : emitirReporte()
-    activate ROM
-    ROM --> GODM : ok
-    deactivate ROM
-    GODM --> PEOM : ok
-    deactivate GODM
-    PEOM --> Consultor : "El orden de merito para el puesto [NombrePuesto]\nha sido impreso correctamente."
-end
-
-deactivate PEOM
-deactivate POM
+deactivate Pag
 
 @enduml

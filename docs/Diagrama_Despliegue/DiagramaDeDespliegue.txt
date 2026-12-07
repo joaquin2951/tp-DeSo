@@ -1,25 +1,58 @@
 @startuml
 title Diagrama de Despliegue
 
-skinparam linetype ortho
-skinparam nodesep 40
-skinparam ranksep 60
+left to right direction
+skinparam nodesep 30
+skinparam ranksep 90
+skinparam ArrowFontSize 11
 
 
-' NODO PRINCIPAL - PC DEL USUARIO (STANDALONE)
+' CLIENTES
 
-node "PC Windows 11" as PC {
+node "PC del consultor" as PCC {
+    node "Navegador web" as NAVC {
+        artifact "Aplicación web\n(páginas React)" as SPA_C
+        artifact "Reportes HTML\n(se imprimen desde\nel navegador)" as REP
+        artifact "Claves de candidatos (.xls)\n<<descarga>>" as XLS
+        artifact "Archivo de candidatos (.csv)\n<<se sube>>" as CSV
+        SPA_C -[hidden]- REP
+        REP -[hidden]- XLS
+        XLS -[hidden]- CSV
+    }
+}
+
+node "Dispositivo del candidato" as PCA {
+    node "Navegador web" as NAVA {
+        artifact "Aplicación web\n(cuestionario)" as SPA_A
+    }
+}
+
+
+' SERVIDOR
+
+node "Servidor de aplicaciones" as SRV {
+
+    node "Node.js 20+" as NODE {
+        artifact "frontend\n<<Next.js 16 + React 19>>\n(puerto 3000)" as FRONT
+    }
 
     node "JVM (Java 21)" as JVM {
 
-        artifact "capitalhumano.jar\n<<Spring Boot App>>" as APP {
+        artifact "capitalhumano-api.jar\n<<Spring Boot 4 App>>\n(puerto 8080)" as APP {
 
-            component "Capa Presentacion\n(JavaFX)" as UI {
-                artifact "PantallaAutenticacion.fxml" as F1
-                artifact "PantallaBusquedaPregunta.fxml" as F2
-                artifact "PantallaOrdenDeMerito.fxml" as F3
-                artifact "PantallaCuestionario.fxml" as F4
-                artifact "... otras pantallas" as Fn
+            component "Capa Boundaries\n(Controllers REST)" as REST {
+                artifact "AuthController" as C1
+                artifact "PuestoController" as C2
+                artifact "EvaluacionController" as C3
+                artifact "CuestionarioController" as C4
+                artifact "ReporteController" as C5
+                artifact "OrdenDeMeritoController" as C6
+                artifact "... otros controllers" as Cn
+            }
+
+            component "Seguridad\n(JWT)" as SEG {
+                artifact "InterceptorDeAutenticacion" as S1
+                artifact "JwtServicio" as S2
             }
 
             component "Capa Control\n(Spring @Service)" as CTRL {
@@ -28,9 +61,9 @@ node "PC Windows 11" as PC {
                 artifact "GestorDeEvaluaciones" as GE
                 artifact "GestorDeCuestionario" as GC
                 artifact "GestorDeOrdenDeMerito" as GOM
-                artifact "GestorDeAuditoria" as GAud
-                artifact "GestorDeCandidatos" as GCand
                 artifact "GestorDeReporte" as GRep
+                artifact "GestorDeCandidatos" as GCand
+                artifact "GestorDeAuditoria" as GAud
                 artifact "PlanificadorDeProcesos\n(Finalizar cuestionarios, periódico)" as GPlan
                 artifact "... otros gestores" as Gn
             }
@@ -44,7 +77,8 @@ node "PC Windows 11" as PC {
             }
         }
 
-        UI ..> CTRL : "llama a"
+        SEG ..> REST : "valida el token\nantes de cada pedido"
+        REST ..> CTRL : "llama a"
         CTRL ..> DAO : "persiste via"
     }
 
@@ -56,23 +90,20 @@ node "PC Windows 11" as PC {
         }
     }
 
-    node "Navegador web" as NAV {
-        artifact "Reportes HTML\n(orden de mérito y\nreporte comparativo)" as REP
-    }
-
-    folder "Sistema de archivos" as FS {
-        artifact "CapitalHumano-Reportes/" as DIRREP
-        artifact "Claves de candidatos (.xls)" as XLS
-        artifact "Archivo de candidatos (.csv)" as CSV
-    }
-
-    JVM ..> DB : "JDBC\n(puerto 5432)"
-    JVM ..> FS : "genera reportes y Excel,\nlee el CSV de candidatos"
-    JVM ..> NAV : "abre el reporte\npara imprimir"
+    APP ..> DB : "JDBC (5432)"
 }
 
 
+' COMUNICACIÓN
+
+NAVC ..> FRONT : "HTTP (3000)\n[descarga las páginas]"
+NAVA ..> FRONT : "HTTP (3000)\n[descarga las páginas]"
+NAVC ..> APP : "HTTP / REST + JSON (8080)\nToken JWT (Bearer)"
+NAVA ..> APP : "HTTP / REST + JSON (8080)\nToken JWT (Bearer)"
+
+
 ' SISTEMAS EXTERNOS
+
 node "Servidor LDAP\n<<Directorio Organizacional>>" as LDAP {
     artifact "Directorio de\nConsultores" as DIR
 }
@@ -85,37 +116,24 @@ node "Sistema Candidatos y CV\n<<Sistema Externo>>" as SCV {
     artifact "Gestión de\nCandidatos" as CAND
 }
 
-
-' RELACIONES CON SISTEMAS EXTERNOS
-
-PC ..> LDAP : "LDAP / LDAPS\n(puerto 389/636)\n[Autenticar Consultor]"
-
-PC ..> IA : "HTTPS / REST\n(puerto 443)\n[Generar Pregunta con IA]"
-
+APP ..> LDAP : "LDAP / LDAPS (389/636)\n[Autenticar Consultor]"
+APP ..> IA : "HTTPS / REST (443)\n[Generar Pregunta con IA]"
 SCV ..> CSV : "Exporta el archivo CSV\n(importación de candidatos)"
+LDAP -[hidden]- IA
 
 
+' NOTAS
 
-' NOTA
 note right of LDAP
-    En esta entrega el directorio LDAP
+    El directorio LDAP
     está simulado dentro de la aplicación
     (GestorLDAP).
 end note
 
 note right of IA
     Generar pregunta con IA está diseñado
-    pero no implementado en esta entrega.
+    pero no implementado.
 end note
 
-note as N1
-    <b>Nota de implementación:</b>
-    Para esta entrega académica se optó por
-    arquitectura standalone (todo en una misma
-    máquina). Aunque sabemos que, en un entorno productivo, la
-    arquitectura recomendada sería cliente-servidor,
-    con un servidor de aplicaciones Spring Boot
-    separado y acceso web para candidatos remotos.
-end note
 
-@enduml
+@enduml
