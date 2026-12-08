@@ -266,3 +266,29 @@ export interface OrdenDeMeritoRequest {
   codigoPuesto: number;
   idsEvaluacion: number[];
 }
+
+/** FactorDTO */
+export interface FactorDTO {
+  codigo: number;
+  nombre: string;
+  descripcion: string | null;
+  nombreCompetencia: string;
+  codigoCompetencia: number;
+  nroOrden: number;
+  cantidadPreguntas: number;
+}
+
+/** FactorRequest */
+export interface FactorRequest {
+  codigo: number;
+  nombre: string;
+  descripcion: string | null;
+  codigoCompetencia: number;
+  nroOrden: number;
+}
+
+/** FiltrosFactor */
+export interface FiltrosFactor {
+  competencia?: string;
+  codigo?: string;
+}
