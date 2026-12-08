@@ -23,6 +23,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -31,8 +34,7 @@ import java.util.stream.Collectors;
 
 /**
  * Convierte las excepciones que llegan desde los controllers y los gestores en respuestas HTTP con un cuerpo
- * {@link ErrorRespuestaDTO}. Así ningún controller necesita try/catch y el frontend recibe siempre el mismo
- * formato de error.
+ * {@link ErrorRespuestaDTO}
  */
 @RestControllerAdvice
 public class ManejadorGlobalDeExcepciones {
@@ -65,10 +67,6 @@ public class ManejadorGlobalDeExcepciones {
         return responder(HttpStatus.FORBIDDEN, ex.getMessage(), pedido);
     }
 
-    /**
-     * Resto de las reglas de negocio: {@code ValidacionNegocioException}, {@code ArchivoInvalidoException} y
-     * cualquier otra hija de {@link NegocioException} sin un código propio.
-     */
     @ExceptionHandler(NegocioException.class)
     public ResponseEntity<ErrorRespuestaDTO> reglaDeNegocio(NegocioException ex, HttpServletRequest pedido) {
         return responder(HttpStatus.BAD_REQUEST, ex.getMessage(), pedido);
@@ -102,6 +100,29 @@ public class ManejadorGlobalDeExcepciones {
                 "El parámetro '" + ex.getName() + "' tiene un valor inválido", pedido);
     }
 
+    /** Pedido multipart sin el archivo */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ErrorRespuestaDTO> archivoFaltante(MissingServletRequestPartException ex,
+                                                             HttpServletRequest pedido) {
+        return responder(HttpStatus.BAD_REQUEST, "Debe seleccionar el archivo CSV a importar.", pedido);
+    }
+
+    /** Archivo mas grande que spring.servlet.multipart.max-file-size (application.properties). */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorRespuestaDTO> archivoMuyGrande(MaxUploadSizeExceededException ex,
+                                                              HttpServletRequest pedido) {
+        return responder(HttpStatus.CONTENT_TOO_LARGE,
+                "El archivo supera el tamaño máximo permitido (5 MB).", pedido);
+    }
+
+    /** Un pedido a un endpoint de archivos que no viene como multipart/form-data. */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ErrorRespuestaDTO> pedidoMultipartInvalido(MultipartException ex,
+                                                                     HttpServletRequest pedido) {
+        return responder(HttpStatus.BAD_REQUEST,
+                "El archivo debe enviarse como multipart/form-data en el campo 'archivo'.", pedido);
+    }
+
     /**
      * Validaciones que los gestores todavía informan con {@link IllegalArgumentException}.
      * A medida que se pasen a {@link NegocioException} dejan de llegar acá.
@@ -118,10 +139,6 @@ public class ManejadorGlobalDeExcepciones {
         return responder(HttpStatus.CONFLICT, ex.getMessage(), pedido);
     }
 
-    /**
-     * Cualquier otro error. Las excepciones propias de Spring MVC (ruta inexistente, método no permitido,
-     * parámetro faltante...) ya traen su código HTTP; el resto es un error interno y no se muestra su detalle.
-     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorRespuestaDTO> errorGeneral(Exception ex, HttpServletRequest pedido) {
         if (ex instanceof ErrorResponse respuestaDeSpring) {

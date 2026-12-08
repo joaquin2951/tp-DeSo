@@ -1,121 +1,130 @@
 @startuml
-title CU021 - Dar de Alta Pregunta
+title CU021 - Dar de Alta Pregunta (versión web)
 
 actor Consultor
 
-boundary "PantallaBusqueda\nPregunta" as PBP <<boundary>>
-boundary "PantallaFormulario\nPregunta" as PFP <<boundary>>
-control "GestorDe\nPreguntas" as GPre <<control>>
+boundary "Página Alta de Preguntas\n(/consultor/preguntas/nuevo)" as Pag <<boundary>>
+boundary "CompetenciaController\n«REST»" as CC <<boundary>>
+boundary "OpcionRespuestaController\n«REST»" as OC <<boundary>>
+boundary "FactorController\n«REST»" as FC <<boundary>>
+boundary "PreguntaController\n«REST»" as PC <<boundary>>
 control "GestorDe\nCompetencias" as GComp <<control>>
-control "GestorDe\nFactores" as GFact <<control>>
 control "GestorOpciones\nDeRespuestas" as GOpc <<control>>
+control "GestorDe\nFactores" as GFact <<control>>
+control "GestorDe\nPreguntas" as GPre <<control>>
 control "GestorDe\nAuditoria" as GAud <<control>>
 database "ICompetenciaDAO" as CompDAO <<interface>>
+database "IOpcionDeRespuestaDAO" as OpcDAO <<interface>>
 database "IFactorDAO" as FactDAO <<interface>>
 database "IPreguntaDAO" as PreDAO <<interface>>
-database "IOpcionDeRespuestaDAO" as OpcDAO <<interface>>
 database "IUsuarioDAO" as UDAO <<interface>>
 database "IRegistroAuditoriaDAO" as AudDAO <<interface>>
 participant "Pregunta" as Pre <<entity>>
 participant "Opcion" as Op <<entity>>
 participant "RegistroAuditoria" as RA <<entity>>
 
+note over Pag, PC
+    Cada pedido HTTP lleva el token JWT del consultor. InterceptorDeAutenticacion lo valida
+    y le pasa al controller el idUsuario del token (se omite en el diagrama).
+end note
+
 
 == Paso 1: El sistema presenta la pantalla de alta ==
 
-Consultor -> PBP : escucharClickNuevo()
-PBP -> PFP : inicializar(modo = ALTA, datos = null)
-activate PFP
+Consultor -> Pag : presiona "+ Nuevo" en Gestionar Preguntas
+activate Pag
 
-PFP -> GPre : obtenerCompetencias()
-activate GPre
-GPre -> GComp : buscarCompetencias("")
+Pag -> CC : GET /api/competencias
+activate CC
+CC -> GComp : buscarCompetenciasActivas("")
 activate GComp
 GComp -> CompDAO : buscarPorNombre("")
 activate CompDAO
 CompDAO --> GComp : competencias: Competencia[]
 deactivate CompDAO
-GComp --> GPre : competencias: Competencia[]
+GComp --> CC : competencias: CompetenciaDTO[]
 deactivate GComp
-GPre --> PFP : competencias: CompetenciaDTO[]
-deactivate GPre
+CC --> Pag : 200 CompetenciaDTO[] (JSON)
+deactivate CC
 
-PFP -> GPre : obtenerOpcionesDeRespuesta()
-activate GPre
-GPre -> GOpc : buscarOpciones("")
+Pag -> OC : GET /api/opciones-respuesta
+activate OC
+OC -> GOpc : buscarOpcionesActivas("")
 activate GOpc
 GOpc -> OpcDAO : buscarPorNombre("")
 activate OpcDAO
 OpcDAO --> GOpc : opcionesDeRespuesta: OpcionDeRespuesta[]
 deactivate OpcDAO
-GOpc --> GPre : opcionesDeRespuesta: OpcionDeRespuesta[]
+GOpc --> OC : opcionesDeRespuesta: OpcionDeRespuestaDTO[]
 deactivate GOpc
-GPre --> PFP : opcionesDeRespuesta: OpcionDeRespuestaDTO[]
-deactivate GPre
+OC --> Pag : 200 OpcionDeRespuestaDTO[] (JSON)
+deactivate OC
 
-PFP --> Consultor : presenta pantalla Alta de Preguntas con los desplegables\nde Competencia y Opcion de Respuesta cargados
+Pag --> Consultor : presenta la pantalla Alta de Preguntas con los desplegables\nde Competencia y Opción de respuesta cargados
 
 
-== Seleccion de datos del formulario ==
+== Selección de datos del formulario ==
 
 opt El Consultor selecciona una Competencia
-    Consultor -> PFP : escucharCambioCompetencia()
-    PFP -> GPre : obtenerFactoresPorCompetencia(codigoCompetencia)
-    activate GPre
-    GPre -> GFact : buscarFactoresPorCompetencia(codigoCompetencia)
+    Consultor -> Pag : elige una competencia
+    Pag -> FC : GET /api/factores?competencia={codigoCompetencia}
+    activate FC
+    FC -> GFact : buscarFactoresActivos(codigoCompetencia, 0)
     activate GFact
-    GFact -> FactDAO : buscarPorCompetencia(codigoCompetencia)
+    GFact -> FactDAO : buscarActivosPorFiltros(codigoCompetencia, 0)
     activate FactDAO
     FactDAO --> GFact : factores: Factor[]
     deactivate FactDAO
-    GFact --> GPre : factores: Factor[]
+    GFact --> FC : factores: FactorDTO[]
     deactivate GFact
-    GPre --> PFP : factores: FactorDTO[]
-    deactivate GPre
-    PFP --> Consultor : carga el desplegable de Factores\nde la Competencia seleccionada
+    FC --> Pag : 200 FactorDTO[] (JSON)
+    deactivate FC
+    Pag --> Consultor : habilita y carga el desplegable de Factores\nde la Competencia seleccionada
 end
 
-opt El Consultor selecciona una Opcion de Respuesta
-    Consultor -> PFP : escucharCambioOpcionRespuesta()
-    PFP --> Consultor : carga la grilla con orden, descripcion y\nponderacion editable a partir de los items\nde la OpcionDeRespuestaDTO seleccionada
+opt El Consultor selecciona una Opción de Respuesta
+    Consultor -> Pag : elige una opción de respuesta
+    Pag --> Consultor : arma la grilla con orden, descripción y ponderación editable\na partir de los ítems de la OpcionDeRespuestaDTO elegida,\ny muestra la suma de las ponderaciones mientras se escribe
 end
 
-opt El Consultor presiona "Generar con IA"
-    Consultor -> PFP : escucharClickGenerarConIA()
-    note right of PFP
-        El CU033 - Generar Pregunta con IA
-        está diseñado pero no implementado
-        en esta entrega.
-    end note
-    PFP --> Consultor : "La generación de preguntas con IA\ntodavía no está disponible."
-end
+note right of Pag
+    "Generar con IA" (CU033) está diseñado pero
+    no implementado: la página web no lo ofrece.
+end note
 
 break 1.A - El Consultor presiona Cancelar
-    Consultor -> PFP : escucharClickCancelar()
-    PFP --> PBP : retorna al CU020 - Gestionar Preguntas
+    Consultor -> Pag : presiona Cancelar
+    Pag --> Consultor : vuelve al CU020 - Gestionar Preguntas
 end
 
 
 == Paso 2: El Consultor ingresa los datos y presiona Aceptar ==
 
-Consultor -> PFP : escucharClickAceptar(modoActual = ALTA)
+Consultor -> Pag : presiona Aceptar
 
 break 2.A - El Consultor NO ingresa todos los datos obligatorios
-    PFP --> Consultor : MSG020_01 "Este campo es obligatorio"\npor cada campo faltante
+    Pag --> Consultor : MSG020_01 "Este campo es obligatorio."\ndebajo de cada campo faltante
 end
 
-break 2.B - Algun campo excede su longitud maxima
-    PFP --> Consultor : MSG020_02 "El campo excede su longitud maxima"\npor cada campo que exceda
+break 2.B - Algún campo excede su longitud máxima
+    Pag --> Consultor : MSG020_02 "El campo excede su longitud máxima."\ndebajo de cada campo que exceda
 end
 
-PFP -> GPre : altaPregunta(nombre, pregunta, descripcion, codigoFactor,\nidOpcionDeRespuesta, opciones: OpcionDTO[], idUsuario)
+break 2.D - Las ponderaciones no suman 10 o alguna es negativa
+    Pag --> Consultor : MSG020_05 "Las ponderaciones deben ser positivas o cero\ny su suma debe ser igual a 10." (control en la página)
+end
+
+Pag -> PC : POST /api/preguntas\nAltaPreguntaRequest(nombre, pregunta, descripcion, codigoFactor,\nidOpcionDeRespuesta, ponderaciones: PonderacionRequest[])
+activate PC
+PC -> GPre : altaPregunta(nombre, pregunta, descripcion, codigoFactor,\nidOpcionDeRespuesta, opciones: OpcionDTO[], idUsuario)
 activate GPre
 
 GPre -> GPre : validarPonderaciones(opciones)
 
-alt 2.D - Las ponderaciones no suman 10 o alguna es negativa
-    note over GPre : resultado = PONDERACIONES_INVALIDAS
-else Ponderaciones validas
+alt 2.D - Las ponderaciones no suman 10 o alguna es negativa (control en el servidor)
+    GPre --> PC : error de validación MSG020_05
+    PC --> Pag : 400 {mensaje: MSG020_05}
+else Ponderaciones válidas
     GPre -> GFact : obtenerFactor(codigoFactor)
     activate GFact
     GFact -> FactDAO : buscarPorCodigo(codigoFactor)
@@ -136,7 +145,8 @@ else Ponderaciones validas
     deactivate PreDAO
 
     alt 2.C - Ya existe una pregunta con ese nombre o ese texto en el factor
-        note over GPre : resultado = PREGUNTA_DUPLICADA
+        GPre --> PC : dato duplicado MSG020_03
+        PC --> Pag : 409 {mensaje: MSG020_03}
     else Pregunta no duplicada
         GPre -> GOpc : obtenerOpcionDeRespuesta(idOpcionDeRespuesta)
         activate GOpc
@@ -154,7 +164,7 @@ else Ponderaciones validas
         end
 
         GPre -> PreDAO : guardar(pregunta)
-        note right : persiste la Pregunta y sus\nOpciones (composicion)
+        note right : persiste la Pregunta y sus\nOpciones (composición)
         activate PreDAO
         PreDAO --> GPre : ok
         deactivate PreDAO
@@ -173,34 +183,32 @@ else Ponderaciones validas
         GAud --> GPre : ok
         deactivate GAud
 
-        note over GPre : resultado = OK
+        GPre --> PC : pregunta: PreguntaDTO
+        PC --> Pag : 201 PreguntaDTO (JSON)
     end
 end
-
-GPre --> PFP : resultado: ResultadoAltaPregunta
 deactivate GPre
+deactivate PC
 
-alt resultado = PONDERACIONES_INVALIDAS
-    PFP --> Consultor : MSG020_05 "Las ponderaciones deben ser positivas o cero\ny su suma debe ser igual a 10"
-else resultado = PREGUNTA_DUPLICADA
-    PFP --> Consultor : MSG020_03 "La pregunta realizada ya existe para la\ncompetencia [competencia] y el factor [factor]"
-else resultado = OK
+alt Respuesta 400 (MSG020_05)
+    Pag --> Consultor : MSG020_05 debajo de la grilla de ponderaciones
+else Respuesta 409 (MSG020_03)
+    Pag --> Consultor : MSG020_03 "La pregunta realizada ya existe para la\ncompetencia [competencia] y el factor [factor]."
+else Respuesta 201
 
     == Paso 3: El sistema registra la pregunta y consulta si desea cargar otra ==
 
-    PFP -> PFP : mostrarPopUpCargarOtraPregunta()
-    PFP --> Consultor : MSG020_04 "La Pregunta [nombrePregunta] se ha creado\ncorrectamente. ¿Desea cargar otra?"
+    Pag --> Consultor : MSG020_04 "La pregunta [nombrePregunta] se ha creado\ncorrectamente. ¿Desea cargar otra?"
 
-    alt 5.A - El Consultor elige SI
-        Consultor -> PFP : escucharClickSI()
-        PFP -> PFP : inicializar(modo = ALTA, datos = null)
-        PFP --> Consultor : el CU reinicia desde el Paso 1
-    else El Consultor elige NO
-        Consultor -> PFP : escucharClickNO()
-        PFP --> PBP : retorna al CU020 - Gestionar Preguntas\n(que actualiza la grilla de resultados)
+    alt 5.A - El Consultor elige "Sí, cargar otra"
+        Consultor -> Pag : presiona "Sí, cargar otra"
+        Pag --> Consultor : limpia el formulario (conserva competencia, factor y opción)\ny el CU reinicia desde el Paso 2
+    else El Consultor elige "No, volver al listado"
+        Consultor -> Pag : presiona "No, volver al listado"
+        Pag --> Consultor : vuelve al CU020 - Gestionar Preguntas\n(que actualiza la grilla de resultados)
     end
 end
 
-deactivate PFP
+deactivate Pag
 
 @enduml

@@ -1,132 +1,151 @@
 @startuml
-title CU020 - Gestionar Preguntas
+title CU020 - Gestionar Preguntas (versión web)
 
 actor Consultor
 
-boundary "PantallaPrincipal" as PP <<boundary>>
-boundary "PantallaBusqueda\nPregunta" as PBP <<boundary>>
-boundary "PantallaFormulario\nPregunta" as PFP <<boundary>>
-control "GestorDe\nPreguntas" as GPre <<control>>
+boundary "Página Gestionar Preguntas\n(/consultor/preguntas)" as Pag <<boundary>>
+boundary "CompetenciaController\n«REST»" as CC <<boundary>>
+boundary "FactorController\n«REST»" as FC <<boundary>>
+boundary "PreguntaController\n«REST»" as PC <<boundary>>
 control "GestorDe\nCompetencias" as GComp <<control>>
 control "GestorDe\nFactores" as GFact <<control>>
+control "GestorDe\nPreguntas" as GPre <<control>>
 database "ICompetenciaDAO" as CompDAO <<interface>>
 database "IFactorDAO" as FactDAO <<interface>>
 database "IPreguntaDAO" as PreDAO <<interface>>
 
+note over Pag, PC
+    Cada pedido HTTP lleva el token JWT del consultor (Authorization: Bearer).
+    InterceptorDeAutenticacion lo valida antes de llegar al controller (se omite en el diagrama).
+end note
+
 
 == Paso 1: El Consultor desea gestionar preguntas ==
 
-Consultor -> PP : escucharClickPreguntas()
-activate PP
-PP -> PBP : inicializar()
-activate PBP
-deactivate PP
+Consultor -> Pag : elige "Preguntas" en el menú lateral
+activate Pag
 
 == Paso 2: Carga de competencias en los filtros ==
 
-PBP -> GPre : obtenerCompetencias()
-activate GPre
-GPre -> GComp : buscarCompetencias("")
+Pag -> CC : GET /api/competencias
+activate CC
+CC -> GComp : buscarCompetenciasActivas("")
 activate GComp
 GComp -> CompDAO : buscarPorNombre("")
 activate CompDAO
 CompDAO --> GComp : competencias: Competencia[]
 deactivate CompDAO
-GComp --> GPre : competencias: Competencia[]
+GComp --> CC : competencias: CompetenciaDTO[]
 deactivate GComp
-GPre --> PBP : competencias: CompetenciaDTO[]
-deactivate GPre
-PBP --> Consultor : presenta pantalla de busqueda en blanco\ncon el filtro de Competencia cargado
+CC --> Pag : 200 CompetenciaDTO[] (JSON)
+deactivate CC
+Pag --> Consultor : presenta la pantalla de búsqueda en blanco\ncon el filtro de Competencia cargado
 
 opt El Consultor selecciona una Competencia
-    Consultor -> PBP : escucharCambioCompetencia()
-    PBP -> GPre : obtenerFactoresPorCompetencia(codigoCompetencia)
-    activate GPre
-    GPre -> GFact : buscarFactoresPorCompetencia(codigoCompetencia)
+    Consultor -> Pag : elige una competencia
+    Pag -> FC : GET /api/factores?competencia={codigoCompetencia}
+    activate FC
+    FC -> GFact : buscarFactoresActivos(codigoCompetencia, 0)
     activate GFact
-    GFact -> FactDAO : buscarPorCompetencia(codigoCompetencia)
+    GFact -> FactDAO : buscarActivosPorFiltros(codigoCompetencia, 0)
     activate FactDAO
     FactDAO --> GFact : factores: Factor[]
     deactivate FactDAO
-    GFact --> GPre : factores: Factor[]
+    GFact --> FC : factores: FactorDTO[]
     deactivate GFact
-    GPre --> PBP : factores: FactorDTO[]
-    deactivate GPre
-    PBP --> Consultor : carga el filtro de Factor\nde la Competencia seleccionada
+    FC --> Pag : 200 FactorDTO[] (JSON)
+    deactivate FC
+    Pag --> Consultor : habilita y carga el filtro de Factor\nde la Competencia seleccionada
 end
 
 
-== Paso 3: Busqueda de preguntas ==
+== Paso 3: Búsqueda de preguntas ==
 
-Consultor -> PBP : escucharClickBuscar()
+Consultor -> Pag : presiona Buscar
 
-alt 3.A - El Consultor no ingreso ningun criterio de busqueda
-    PBP --> Consultor : MSG020_06 "Debe ingresar al menos un criterio de busqueda"
-else Hay al menos un criterio de busqueda
-    PBP -> GPre : buscarPreguntas(codigoCompetencia, codigoFactor, nombre)
+alt 3.A - El Consultor no ingresó ningún criterio de búsqueda
+    Pag --> Consultor : MSG020_06 "Debe ingresar al menos un criterio de búsqueda."\n(se controla en la página, sin llamar a la API)
+else Hay al menos un criterio de búsqueda
+    Pag -> PC : GET /api/preguntas?competencia&factor&nombre
+    activate PC
+    PC -> GPre : buscarPreguntas(codigoCompetencia, codigoFactor, nombre)
     activate GPre
+    note right of GPre
+        Vuelve a controlar que haya al menos un criterio:
+        si no, la API responde 400 con MSG020_06.
+    end note
     GPre -> PreDAO : buscarPorFiltros(codigoCompetencia, codigoFactor, nombre)
     activate PreDAO
     PreDAO --> GPre : preguntas: Pregunta[]
     deactivate PreDAO
-    GPre --> PBP : preguntas: PreguntaDTO[]
+    GPre --> PC : preguntas: PreguntaDTO[]
     deactivate GPre
-    PBP --> Consultor : muestra grilla con resultados\n(Competencia, Factor, Pregunta)
+    PC --> Pag : 200 PreguntaDTO[] (JSON)
+    deactivate PC
+    Pag --> Consultor : muestra la grilla con resultados\n(Competencia, Factor, Pregunta, Opción de respuesta)
 end
 
 
 == Paso 4-6: Acciones sobre las preguntas ==
 
 alt 4.A - El Consultor presiona Nuevo
-    Consultor -> PBP : escucharClickNuevo()
-    PBP -> PFP : inicializar(modo = ALTA, datos = null)
-    PFP --> Consultor : se invoca al CU021 - Dar de Alta Pregunta
-    PFP --> PBP : retorna al CU020
-
-    PBP -> GPre : buscarPreguntas(codigoCompetencia, codigoFactor, nombre)
+    Consultor -> Pag : presiona "+ Nuevo"
+    Pag --> Consultor : navega a /consultor/preguntas/nuevo\nse invoca al CU021 - Dar de Alta Pregunta
+    Consultor -> Pag : vuelve al listado (retorna al CU020)
+    Pag -> PC : GET /api/preguntas?... (repite la última búsqueda)
+    activate PC
+    PC -> GPre : buscarPreguntas(codigoCompetencia, codigoFactor, nombre)
     activate GPre
     GPre -> PreDAO : buscarPorFiltros(codigoCompetencia, codigoFactor, nombre)
     activate PreDAO
     PreDAO --> GPre : preguntas: Pregunta[]
     deactivate PreDAO
-    GPre --> PBP : preguntas: PreguntaDTO[]
+    GPre --> PC : preguntas: PreguntaDTO[]
     deactivate GPre
-    PBP --> Consultor : actualiza la grilla de resultados
+    PC --> Pag : 200 PreguntaDTO[] (JSON)
+    deactivate PC
+    Pag --> Consultor : actualiza la grilla de resultados
 
-else 5.A - El Consultor selecciona una pregunta y presiona Modificar
-    Consultor -> PBP : escucharClickModificar()
-    PBP -> PFP : inicializar(modo = MODIFICACION, datos: PreguntaDTO)
-    PFP --> Consultor : se invoca al CU022 - Modificar Pregunta
-    PFP --> PBP : retorna al CU020
-
-    PBP -> GPre : buscarPreguntas(codigoCompetencia, codigoFactor, nombre)
+else 5.A - El Consultor presiona Modificar en una pregunta
+    Consultor -> Pag : presiona "Modificar"
+    Pag --> Consultor : navega a /consultor/preguntas/{idPregunta}\nse invoca al CU022 - Modificar Pregunta
+    Consultor -> Pag : vuelve al listado (retorna al CU020)
+    Pag -> PC : GET /api/preguntas?... (repite la última búsqueda)
+    activate PC
+    PC -> GPre : buscarPreguntas(codigoCompetencia, codigoFactor, nombre)
     activate GPre
     GPre -> PreDAO : buscarPorFiltros(codigoCompetencia, codigoFactor, nombre)
     activate PreDAO
     PreDAO --> GPre : preguntas: Pregunta[]
     deactivate PreDAO
-    GPre --> PBP : preguntas: PreguntaDTO[]
+    GPre --> PC : preguntas: PreguntaDTO[]
     deactivate GPre
-    PBP --> Consultor : actualiza la grilla de resultados
+    PC --> Pag : 200 PreguntaDTO[] (JSON)
+    deactivate PC
+    Pag --> Consultor : actualiza la grilla de resultados
 
-else 5.B - El Consultor selecciona una pregunta y presiona Eliminar
-    Consultor -> PBP : escucharClickEliminar()
-    PBP --> Consultor : se invoca al CU023 - Dar de Baja Pregunta
-    PBP -> GPre : buscarPreguntas(codigoCompetencia, codigoFactor, nombre)
+else 5.B - El Consultor presiona Eliminar en una pregunta
+    Consultor -> Pag : presiona "Eliminar"
+    Pag --> Consultor : se invoca al CU023 - Dar de Baja Pregunta\n(confirmación y DELETE /api/preguntas/{idPregunta})
+    Pag -> PC : GET /api/preguntas?... (repite la última búsqueda)
+    activate PC
+    PC -> GPre : buscarPreguntas(codigoCompetencia, codigoFactor, nombre)
     activate GPre
     GPre -> PreDAO : buscarPorFiltros(codigoCompetencia, codigoFactor, nombre)
     activate PreDAO
     PreDAO --> GPre : preguntas: Pregunta[]
     deactivate PreDAO
-    GPre --> PBP : preguntas: PreguntaDTO[]
+    GPre --> PC : preguntas: PreguntaDTO[]
     deactivate GPre
-    PBP --> Consultor : actualiza la grilla de resultados
+    PC --> Pag : 200 PreguntaDTO[] (JSON)
+    deactivate PC
+    Pag --> Consultor : actualiza la grilla de resultados
 
-else 6.A - El Consultor presiona Salir
-    Consultor -> PBP : escucharClickSalir()
-    PBP --> Consultor : retorna a la pantalla principal
+else 6.A - El Consultor elige otra opción del menú
+    Consultor -> Pag : elige otra opción del menú lateral
+    Pag --> Consultor : sale de Gestionar Preguntas
 end
 
-deactivate PBP
+deactivate Pag
 
 @enduml
