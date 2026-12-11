@@ -406,3 +406,14 @@ export interface ModificarPreguntaRequest {
 export interface AltaPreguntaRequest extends ModificarPreguntaRequest {
   codigoFactor: number;
 }
+
+/** ResultadoImportacionDTO */
+export interface ResultadoImportacion {
+  creados: number;
+  actualizados: number;
+  eliminados: number;
+  /** Filas válidas que no cambiaron nada (mismos datos, o "Eliminado" de un candidato que no existe). */
+  sinCambios: number;
+  /** Filas que no se pudieron importar, con el número de fila y el motivo. */
+  errores: string[];
+}
