@@ -1,6 +1,7 @@
 package com.prueba.pruebatp.services;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
@@ -38,6 +39,7 @@ import com.prueba.pruebatp.domain.RespuestaCandidato;
 import com.prueba.pruebatp.domain.ResultadoCompetencia;
 import com.prueba.pruebatp.domain.Usuario;
 import com.prueba.pruebatp.enums.EstadoCuestionario;
+import com.prueba.pruebatp.exception.ValidacionNegocioException;
 
 /**
  * Pruebas unitarias de {@link GestorDeOrdenDeMerito}
@@ -116,7 +118,7 @@ public class GestorDeOrdenDeMeritoTest{
         competencias.add(comp2);
 
         ResultadoCompetencia rc1 = new ResultadoCompetencia(cuestionario, comp1, aprobado ? 5 : 4);
-        ResultadoCompetencia rc2 = new ResultadoCompetencia(cuestionario, comp2, 6);
+        ResultadoCompetencia rc2 = new ResultadoCompetencia(cuestionario, comp2, 5);
         resultadosCompetencia.clear();
         resultadosCompetencia.add(rc1);
         resultadosCompetencia.add(rc2);
@@ -387,10 +389,6 @@ public class GestorDeOrdenDeMeritoTest{
                     .getPregunta().getFactor().setCompetencia(competenciaComun);
         }
 
-        // Todas las evaluaciones son para el mismo puesto
-        //puesto1 = puesto;
-        //puesto2 = puesto;
-
         // Objetos auxiliares para el 1er cuestionario
         Optional<Evaluacion> evaluacion = Optional.of(evaluaciones.get(0));
         List<Cuestionario> cuestionarios = new ArrayList<>(List.of(cuestionario)); 
@@ -440,6 +438,69 @@ public class GestorDeOrdenDeMeritoTest{
             .isNotNull()
             .hasSize(3)
             .isSortedAccordingTo(Comparator.comparing(LineaOrdenDeMeritoDTO::getPuntajeFinal).reversed());
+    }
+
+    @Test
+    @DisplayName("Si dos candidatos obtienen el mismo puntaje, se ordenan por apellido")
+    void desempate(){
+
+        // Objetos para el primer cuestionario
+        Puesto puesto = new Puesto();
+        List<Evaluacion> evaluaciones = new ArrayList<Evaluacion>();
+        Usuario usuario = new Usuario();
+        Candidato candidato = new Candidato();
+        Cuestionario cuestionario = new Cuestionario("", EstadoCuestionario.COMPLETO, candidato, new Evaluacion(), 0, 0);
+        List<ResultadoCompetencia> resultadosCompetencia = new ArrayList<ResultadoCompetencia>();
+        List<RespuestaCandidato> respuestasCandidato = new ArrayList<RespuestaCandidato>();
+        List<Competencia> competencias = new ArrayList<Competencia>();
+        List<PuestoCompetencia> puestosCompetencia = new ArrayList<PuestoCompetencia>();
+
+        // Para el segundo
+        //Puesto puesto1 = new Puesto();
+        List<Evaluacion> evaluaciones1 = new ArrayList<Evaluacion>();
+        Usuario usuario1 = new Usuario();
+        Candidato candidato1 = new Candidato();
+        Cuestionario cuestionario1 = new Cuestionario("", EstadoCuestionario.COMPLETO, candidato1, new Evaluacion(), 0, 0);
+        List<ResultadoCompetencia> resultadosCompetencia1 = new ArrayList<ResultadoCompetencia>();
+        List<RespuestaCandidato> respuestasCandidato1 = new ArrayList<RespuestaCandidato>();
+        List<Competencia> competencias1 = new ArrayList<Competencia>();
+        List<PuestoCompetencia> puestosCompetencia1 = new ArrayList<PuestoCompetencia>();
+
+        creartodo(true,10,10,10,10,puesto,evaluaciones,cuestionario,usuario,candidato,resultadosCompetencia,respuestasCandidato,competencias,puestosCompetencia);
+        creartodo(true,8,10,10,10,puesto,evaluaciones1,cuestionario1,usuario1,candidato1,resultadosCompetencia1,respuestasCandidato1,competencias1,puestosCompetencia1);
+
+        // creartodo() reemplaza las competencias requeridas del puesto en cada llamada.
+        // Restauramos las del primer cuestionario como las competencias comunes.
+        puesto.setCompetenciasRequeridas(puestosCompetencia);
+
+        // Los resultados del segundo y tercer cuestionario deben apuntar a esas mismas competencias.
+        for (int i = 0; i < 2; i++) {
+            resultadosCompetencia1.get(i).setCompetencia(competencias.get(i));
+        }
+
+        // Las respuestas siguen el orden comp1, comp2, comp1, comp2.
+        for (int i = 0; i < 4; i++) {
+            Competencia competenciaComun = competencias.get(i % 2);
+
+            respuestasCandidato1.get(i).getBloquePregunta()
+                    .getPregunta().getFactor().setCompetencia(competenciaComun);
+        }
+
+        asignarDependencias(puesto, evaluaciones, cuestionario, usuario, candidato, resultadosCompetencia, respuestasCandidato, competencias, puestosCompetencia);
+        asignarDependencias(puesto, evaluaciones1, cuestionario1, usuario1, candidato1, resultadosCompetencia1, respuestasCandidato1, competencias1, puestosCompetencia1);
+
+        candidato.getUsuario().setApellido("Perezlindo");
+        candidato1.getUsuario().setApellido("Pinget");
+
+        List<Integer> ids = new ArrayList<>(List.of(evaluaciones.get(0).getIdEvaluacion(), evaluaciones1.get(0).getIdEvaluacion()));
+
+        OrdenDeMeritoDTO resultado = gestorDeOrdenDeMerito.generarOrdenDeMerito(puesto.getCodigo(), ids);
+        List<LineaOrdenDeMeritoDTO> lineas = resultado.getLineasRanking();
+
+        assertThat(lineas)
+            .isNotNull()
+            .hasSize(2)
+            .isSortedAccordingTo(Comparator.comparing(LineaOrdenDeMeritoDTO::getApellidoCandidato).reversed());
     }
 
     @Test
@@ -529,5 +590,90 @@ public class GestorDeOrdenDeMeritoTest{
         assertThat(resultado2.getLineasRanking().get(0).getEstadoFinal()).isEqualTo(estado2.name());
         assertThat(resultado3.getLineasRanking().get(0).getEstadoFinal()).isEqualTo(estado3.name());
 
+    }
+
+    @Test
+    @DisplayName("Si alguna evaluacin no está asociada al puesto, arroja ValidacionNegocioException")
+    void puestoNoAsociado(){
+
+        // Crear objetos, puesto asociado a la evaluacion
+        Puesto puesto = new Puesto();
+        List<Evaluacion> evaluaciones = new ArrayList<Evaluacion>();
+        Usuario usuario = new Usuario();
+        Candidato candidato = new Candidato();
+        Cuestionario cuestionario = new Cuestionario("", EstadoCuestionario.COMPLETO, candidato, new Evaluacion(), 0, 0);
+        List<ResultadoCompetencia> resultadosCompetencia = new ArrayList<ResultadoCompetencia>();
+        List<RespuestaCandidato> respuestasCandidato = new ArrayList<RespuestaCandidato>();
+        List<Competencia> competencias = new ArrayList<Competencia>();
+        List<PuestoCompetencia> puestosCompetencia = new ArrayList<PuestoCompetencia>();
+
+        // Asociar objetos
+        creartodo(false,10,10,10,10,puesto,evaluaciones,cuestionario,usuario,candidato,resultadosCompetencia,respuestasCandidato,competencias,puestosCompetencia);
+        
+        Puesto puestoIncorrecto = new Puesto();
+
+        // Para que sea tratado como un puesto diferente solo necesita un codigo distinto
+        puestoIncorrecto.setCodigo(puesto.getCodigo()+1);
+
+        // En este test no se usa asignarDependencias() porque genera stubs innecesarios
+        when(gestorDePuestos.buscarPuestoPorCodigo(puestoIncorrecto.getCodigo())).thenReturn(puestoIncorrecto);
+        when(evaluacionDAO.findById( evaluaciones.get(0).getIdEvaluacion() ))
+                .thenAnswer(invocation -> Optional.of( evaluaciones.get(0) ));
+        
+
+        List<Integer> ids = new ArrayList<>(List.of(evaluaciones.get(0).getIdEvaluacion()));
+
+        assertThrows(ValidacionNegocioException.class, () -> {
+            gestorDeOrdenDeMerito.generarOrdenDeMerito(puestoIncorrecto.getCodigo(), ids);
+        });
+    }
+
+    @Test
+    @DisplayName("Si generarOrdenDemerito recibe una lista de ids nula o vacía, arroja ValidacionNegocioException")
+    void listaInvalida(){
+
+        Puesto puesto = new Puesto();
+        puesto.setCodigo(1);
+
+        // Solo esta dependencia es necesaria
+        when(gestorDePuestos.buscarPuestoPorCodigo(puesto.getCodigo())).thenReturn(puesto);
+
+        assertThrows(ValidacionNegocioException.class, () -> {
+            gestorDeOrdenDeMerito.generarOrdenDeMerito(puesto.getCodigo(), null);
+        });
+
+        assertThrows(ValidacionNegocioException.class, () -> {
+            gestorDeOrdenDeMerito.generarOrdenDeMerito(puesto.getCodigo(), new ArrayList<Integer>());
+        });
+
+    }
+
+    @Test
+    @DisplayName("Si obtiene el 50% del puntaje maximo en cada competencia, su ponderacion final es del 50%")
+    void calcularPuntaje(){
+
+        //Crear objetos
+        Puesto puesto = new Puesto();
+        List<Evaluacion> evaluaciones = new ArrayList<Evaluacion>();
+        Usuario usuario = new Usuario();
+        Candidato candidato = new Candidato();
+        Cuestionario cuestionario = new Cuestionario("", EstadoCuestionario.COMPLETO, candidato, new Evaluacion(), 0, 0);
+        List<ResultadoCompetencia> resultadosCompetencia = new ArrayList<ResultadoCompetencia>();
+        List<RespuestaCandidato> respuestasCandidato = new ArrayList<RespuestaCandidato>();
+        List<Competencia> competencias = new ArrayList<Competencia>();
+        List<PuestoCompetencia> puestosCompetencia = new ArrayList<PuestoCompetencia>();
+
+        creartodo(true, 10, 10, 0, 0, puesto,evaluaciones,cuestionario,usuario,candidato,resultadosCompetencia,respuestasCandidato,competencias,puestosCompetencia);
+        asignarDependencias(puesto, evaluaciones, cuestionario, usuario, candidato, resultadosCompetencia, respuestasCandidato, competencias, puestosCompetencia);
+
+        List<Integer> ids = new ArrayList<>(List.of(evaluaciones.get(0).getIdEvaluacion()));
+
+        OrdenDeMeritoDTO resultado = gestorDeOrdenDeMerito.generarOrdenDeMerito(puesto.getCodigo(), ids);
+        // Como recibio solo 1 evaluacion con solo 1 cuestionario, tiene solo 1 linea
+        assertThat(resultado.getLineasRanking()).hasSize(1);
+
+        Double puntaje = resultado.getLineasRanking().get(0).getPuntajeFinal();
+        assertThat(puntaje).isEqualTo(50.0);
+        
     }
 }
