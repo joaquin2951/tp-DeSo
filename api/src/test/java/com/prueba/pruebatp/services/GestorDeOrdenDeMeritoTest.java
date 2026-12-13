@@ -45,20 +45,6 @@ import com.prueba.pruebatp.enums.EstadoCuestionario;
 @ExtendWith(MockitoExtension.class)
 public class GestorDeOrdenDeMeritoTest{
 
-    /*
-    // Para crear los objetos que usan los tests
-    Puesto puesto;
-    List<Integer> ids;
-    List<Evaluacion> evaluaciones;
-    Cuestionario cuestionario;
-    Usuario usuario;
-    Candidato candidato;
-    List<ResultadoCompetencia> resultadosCompetencia;
-    List<RespuestaCandidato> respuestasCandidato;
-    List<Competencia> competencias;
-    List<PuestoCompetencia> puestosCompetencia;
-     */
-
     private int IdEvaluacion = 0;
     private int IdCuestionario = 0;
     private int CodigoCompetencia = 0;
@@ -179,6 +165,35 @@ public class GestorDeOrdenDeMeritoTest{
         puestosCompetencia.add(puestocomp1);
         puestosCompetencia.add(puestocomp2);
         puesto.setCompetenciasRequeridas(puestosCompetencia);
+    }
+
+    void asignarDependencias(
+        Puesto puesto,
+        List<Evaluacion> evaluaciones,
+        Cuestionario cuestionario,
+        Usuario usuario,
+        Candidato candidato,
+        List<ResultadoCompetencia> resultadosCompetencia,
+        List<RespuestaCandidato> respuestasCandidato,
+        List<Competencia> competencias,
+        List<PuestoCompetencia> puestosCompetencia
+    ) {
+        Evaluacion evaluacion = evaluaciones.get(0);
+        int idEvaluacion = evaluacion.getIdEvaluacion();
+        int idCuestionario = cuestionario.getIdCuestionario();
+
+        when(gestorDePuestos.buscarPuestoPorCodigo(puesto.getCodigo()))
+                .thenReturn(puesto);
+        when(evaluacionDAO.findById(idEvaluacion))
+                .thenAnswer(invocation -> Optional.of(evaluacion));
+        when(cuestionarioDAO.buscarPorEvaluacion(idEvaluacion))
+                .thenAnswer(invocation -> new ArrayList<>(List.of(cuestionario)));
+        if (cuestionario.getEstado() == EstadoCuestionario.COMPLETO) {
+            when(respuestaDAO.buscarPorCuestionario(idCuestionario))
+                    .thenAnswer(invocation -> new ArrayList<>(respuestasCandidato));
+            when(resultadoCompetenciaDAO.buscarPorCuestionario(idCuestionario))
+                    .thenAnswer(invocation -> new ArrayList<>(resultadosCompetencia));
+        }
     }
 
     void crearAprobadoCorrecto(
@@ -425,5 +440,94 @@ public class GestorDeOrdenDeMeritoTest{
             .isNotNull()
             .hasSize(3)
             .isSortedAccordingTo(Comparator.comparing(LineaOrdenDeMeritoDTO::getPuntajeFinal).reversed());
+    }
+
+    @Test
+    @DisplayName("Si un cuestionario no fue completado no va en categoria APROBADO ni NO_APROBADO")
+    void cuestionariosNoCompletos(){
+
+        EstadoCuestionario estado = EstadoCuestionario.INCOMPLETO;
+        EstadoCuestionario estado1 = EstadoCuestionario.SIN_CONTESTAR;
+        EstadoCuestionario estado2 = EstadoCuestionario.EN_PROCESO;
+        EstadoCuestionario estado3 = EstadoCuestionario.ACTIVO;
+
+        // Objetos para cuestionario en estado INCOMPLETO
+        Puesto puesto = new Puesto();
+        List<Evaluacion> evaluaciones = new ArrayList<Evaluacion>();
+        Usuario usuario = new Usuario();
+        Candidato candidato = new Candidato();
+        Cuestionario cuestionario = new Cuestionario("", estado, candidato, new Evaluacion(), 0, 0);
+        List<ResultadoCompetencia> resultadosCompetencia = new ArrayList<ResultadoCompetencia>();
+        List<RespuestaCandidato> respuestasCandidato = new ArrayList<RespuestaCandidato>();
+        List<Competencia> competencias = new ArrayList<Competencia>();
+        List<PuestoCompetencia> puestosCompetencia = new ArrayList<PuestoCompetencia>();
+
+        // Objetos para cuestionario en estado SIN_CONTESTAR
+        Puesto puesto1 = new Puesto();
+        List<Evaluacion> evaluaciones1 = new ArrayList<Evaluacion>();
+        Usuario usuario1 = new Usuario();
+        Candidato candidato1 = new Candidato();
+        Cuestionario cuestionario1 = new Cuestionario("", estado1, candidato1, new Evaluacion(), 0, 0);
+        List<ResultadoCompetencia> resultadosCompetencia1 = new ArrayList<ResultadoCompetencia>();
+        List<RespuestaCandidato> respuestasCandidato1 = new ArrayList<RespuestaCandidato>();
+        List<Competencia> competencias1 = new ArrayList<Competencia>();
+        List<PuestoCompetencia> puestosCompetencia1 = new ArrayList<PuestoCompetencia>();
+
+        // Objetos para cuestionario en estado EN_PROCESO
+        Puesto puesto2 = new Puesto();
+        List<Evaluacion> evaluaciones2 = new ArrayList<Evaluacion>();
+        Usuario usuario2 = new Usuario();
+        Candidato candidato2 = new Candidato();
+        Cuestionario cuestionario2 = new Cuestionario("", estado2, candidato2, new Evaluacion(), 0, 0);
+        List<ResultadoCompetencia> resultadosCompetencia2 = new ArrayList<ResultadoCompetencia>();
+        List<RespuestaCandidato> respuestasCandidato2 = new ArrayList<RespuestaCandidato>();
+        List<Competencia> competencias2 = new ArrayList<Competencia>();
+        List<PuestoCompetencia> puestosCompetencia2 = new ArrayList<PuestoCompetencia>();
+
+        // Objetos para cuestionario en estado ACTIVO
+        Puesto puesto3 = new Puesto();
+        List<Evaluacion> evaluaciones3 = new ArrayList<Evaluacion>();
+        Usuario usuario3 = new Usuario();
+        Candidato candidato3 = new Candidato();
+        Cuestionario cuestionario3 = new Cuestionario("", estado3, candidato3, new Evaluacion(), 0, 0);
+        List<ResultadoCompetencia> resultadosCompetencia3 = new ArrayList<ResultadoCompetencia>();
+        List<RespuestaCandidato> respuestasCandidato3 = new ArrayList<RespuestaCandidato>();
+        List<Competencia> competencias3 = new ArrayList<Competencia>();
+        List<PuestoCompetencia> puestosCompetencia3 = new ArrayList<PuestoCompetencia>();
+
+        // Crear relaciones
+        creartodo(false,10,10,10,10,puesto,evaluaciones,cuestionario,usuario,candidato,resultadosCompetencia,respuestasCandidato,competencias,puestosCompetencia);
+        creartodo(false,10,10,10,10,puesto1,evaluaciones1,cuestionario1,usuario1,candidato1,resultadosCompetencia1,respuestasCandidato1,competencias1,puestosCompetencia1);
+        creartodo(false,10,10,10,10,puesto2,evaluaciones2,cuestionario2,usuario2,candidato2,resultadosCompetencia2,respuestasCandidato2,competencias2,puestosCompetencia2);
+        creartodo(false,10,10,10,10,puesto3,evaluaciones3,cuestionario3,usuario3,candidato3,resultadosCompetencia3,respuestasCandidato3,competencias3,puestosCompetencia3);
+
+        // Asignar dependencias para los 4 tests
+        asignarDependencias(puesto,evaluaciones,cuestionario,usuario,candidato,resultadosCompetencia,respuestasCandidato,competencias,puestosCompetencia);
+        asignarDependencias(puesto1,evaluaciones1,cuestionario1,usuario1,candidato1,resultadosCompetencia1,respuestasCandidato1,competencias1,puestosCompetencia1);
+        asignarDependencias(puesto2,evaluaciones2,cuestionario2,usuario2,candidato2,resultadosCompetencia2,respuestasCandidato2,competencias2,puestosCompetencia2);
+        asignarDependencias(puesto3,evaluaciones3,cuestionario3,usuario3,candidato3,resultadosCompetencia3,respuestasCandidato3,competencias3,puestosCompetencia3);
+
+        List<Integer> ids = List.of(evaluaciones.get(0).getIdEvaluacion());
+        List<Integer> ids1 = List.of(evaluaciones1.get(0).getIdEvaluacion());
+        List<Integer> ids2 = List.of(evaluaciones2.get(0).getIdEvaluacion());
+        List<Integer> ids3 = List.of(evaluaciones3.get(0).getIdEvaluacion());
+
+        OrdenDeMeritoDTO resultado = gestorDeOrdenDeMerito.generarOrdenDeMerito(puesto.getCodigo(), ids);
+        OrdenDeMeritoDTO resultado1 = gestorDeOrdenDeMerito.generarOrdenDeMerito(puesto1.getCodigo(), ids1);
+        OrdenDeMeritoDTO resultado2 = gestorDeOrdenDeMerito.generarOrdenDeMerito(puesto2.getCodigo(), ids2);
+        OrdenDeMeritoDTO resultado3 = gestorDeOrdenDeMerito.generarOrdenDeMerito(puesto3.getCodigo(), ids3);
+
+        // Como reciben solo 1 cuestionario, deben tener 1 sola linea cada uno
+        assertThat(resultado.getLineasRanking()).hasSize(1);
+        assertThat(resultado1.getLineasRanking()).hasSize(1);
+        assertThat(resultado2.getLineasRanking()).hasSize(1);
+        assertThat(resultado3.getLineasRanking()).hasSize(1);
+
+        // Como no tienen estado APROBADO ni NO_APROBADO, quedan con el estado del cuestionario original
+        assertThat(resultado.getLineasRanking().get(0).getEstadoFinal()).isEqualTo(estado.name());
+        assertThat(resultado1.getLineasRanking().get(0).getEstadoFinal()).isEqualTo(estado1.name());
+        assertThat(resultado2.getLineasRanking().get(0).getEstadoFinal()).isEqualTo(estado2.name());
+        assertThat(resultado3.getLineasRanking().get(0).getEstadoFinal()).isEqualTo(estado3.name());
+
     }
 }
