@@ -265,20 +265,13 @@ public class GestorDeOrdenDeMeritoTest{
         List<Competencia> competencias = new ArrayList<Competencia>();
         List<PuestoCompetencia> puestosCompetencia = new ArrayList<PuestoCompetencia>();
 
+        // Crear las asociaciones entre objetos
         crearAprobadoCorrecto(puesto,evaluaciones,cuestionario,usuario,candidato,resultadosCompetencia,respuestasCandidato,competencias,puestosCompetencia);
+        
+        // Definir las dependencias
+        asignarDependencias(puesto, evaluaciones, cuestionario, usuario, candidato, resultadosCompetencia, respuestasCandidato, competencias, puestosCompetencia);
 
-        Optional<Evaluacion> evaluacion = Optional.of(evaluaciones.get(0));
-        List<Cuestionario> cuestionarios = new ArrayList<>(List.of(cuestionario)); 
-        int codigoPuesto = puesto.getCodigo();
-        int idEvaluacion = evaluaciones.get(0).getIdEvaluacion();
-        int idCuestionario = cuestionario.getIdCuestionario();
-        List<Integer> ids = new ArrayList<>(List.of(idEvaluacion));
-
-        when(gestorDePuestos.buscarPuestoPorCodigo(codigoPuesto)).thenReturn(puesto);
-        when(evaluacionDAO.findById(idEvaluacion)).thenReturn(evaluacion);
-        when(cuestionarioDAO.buscarPorEvaluacion(idEvaluacion)).thenReturn(cuestionarios);
-        when(respuestaDAO.buscarPorCuestionario(idCuestionario)).thenReturn(respuestasCandidato);
-        when(resultadoCompetenciaDAO.buscarPorCuestionario(idCuestionario)).thenReturn(resultadosCompetencia);
+        List<Integer> ids = new ArrayList<>(List.of(evaluaciones.get(0).getIdEvaluacion()));
 
         OrdenDeMeritoDTO resultado = gestorDeOrdenDeMerito.generarOrdenDeMerito(puesto.getCodigo(), ids);
         // Como recibio solo 1 evaluacion con solo 1 cuestionario, tiene solo 1 linea
@@ -306,18 +299,9 @@ public class GestorDeOrdenDeMeritoTest{
 
         crearNoAprobadoCorrecto(puesto,evaluaciones,cuestionario,usuario,candidato,resultadosCompetencia,respuestasCandidato,competencias,puestosCompetencia);
 
-        Optional<Evaluacion> evaluacion = Optional.of(evaluaciones.get(0));
-        List<Cuestionario> cuestionarios = new ArrayList<>(List.of(cuestionario)); 
-        int codigoPuesto = puesto.getCodigo();
-        int idEvaluacion = evaluaciones.get(0).getIdEvaluacion();
-        int idCuestionario = cuestionario.getIdCuestionario();
-        List<Integer> ids = new ArrayList<>(List.of(idEvaluacion));
+        asignarDependencias(puesto, evaluaciones, cuestionario, usuario, candidato, resultadosCompetencia, respuestasCandidato, competencias, puestosCompetencia);
 
-        when(gestorDePuestos.buscarPuestoPorCodigo(codigoPuesto)).thenReturn(puesto);
-        when(evaluacionDAO.findById(idEvaluacion)).thenReturn(evaluacion);
-        when(cuestionarioDAO.buscarPorEvaluacion(idEvaluacion)).thenReturn(cuestionarios);
-        when(respuestaDAO.buscarPorCuestionario(idCuestionario)).thenReturn(respuestasCandidato);
-        when(resultadoCompetenciaDAO.buscarPorCuestionario(idCuestionario)).thenReturn(resultadosCompetencia);
+        List<Integer> ids = new ArrayList<>(List.of(evaluaciones.get(0).getIdEvaluacion()));
 
         OrdenDeMeritoDTO resultado = gestorDeOrdenDeMerito.generarOrdenDeMerito(puesto.getCodigo(), ids);
         // Como recibio solo 1 evaluacion con solo 1 cuestionario, tiene solo 1 linea
@@ -344,7 +328,6 @@ public class GestorDeOrdenDeMeritoTest{
         List<PuestoCompetencia> puestosCompetencia = new ArrayList<PuestoCompetencia>();
 
         // Para el segundo
-        //Puesto puesto1 = new Puesto();
         List<Evaluacion> evaluaciones1 = new ArrayList<Evaluacion>();
         Usuario usuario1 = new Usuario();
         Candidato candidato1 = new Candidato();
@@ -355,7 +338,6 @@ public class GestorDeOrdenDeMeritoTest{
         List<PuestoCompetencia> puestosCompetencia1 = new ArrayList<PuestoCompetencia>();
 
         // Para el tercero
-        //Puesto puesto2 = new Puesto();
         List<Evaluacion> evaluaciones2 = new ArrayList<Evaluacion>();
         Usuario usuario2 = new Usuario();
         Candidato candidato2 = new Candidato();
@@ -389,49 +371,17 @@ public class GestorDeOrdenDeMeritoTest{
                     .getPregunta().getFactor().setCompetencia(competenciaComun);
         }
 
-        // Objetos auxiliares para el 1er cuestionario
-        Optional<Evaluacion> evaluacion = Optional.of(evaluaciones.get(0));
-        List<Cuestionario> cuestionarios = new ArrayList<>(List.of(cuestionario)); 
-        int codigoPuesto = puesto.getCodigo();
+        asignarDependencias(puesto,evaluaciones,cuestionario,usuario,candidato,resultadosCompetencia,respuestasCandidato,competencias,puestosCompetencia);
+        asignarDependencias(puesto,evaluaciones1,cuestionario1,usuario1,candidato1,resultadosCompetencia1,respuestasCandidato1,competencias1,puestosCompetencia1);
+        asignarDependencias(puesto,evaluaciones2,cuestionario2,usuario2,candidato2,resultadosCompetencia2,respuestasCandidato2,competencias2,puestosCompetencia2);
+
         int idEvaluacion = evaluaciones.get(0).getIdEvaluacion();
-        int idCuestionario = cuestionario.getIdCuestionario();
-
-        // Objetos auxiliares para el 2do cuestionario
-        Optional<Evaluacion> evaluacion1 = Optional.of(evaluaciones1.get(0));
-        List<Cuestionario> cuestionarios1 = new ArrayList<>(List.of(cuestionario1));
         int idEvaluacion1 = evaluaciones1.get(0).getIdEvaluacion();
-        int idCuestionario1 = cuestionario1.getIdCuestionario();
-
-        // Objetos auxiliares para el 3er cuestionario
-        Optional<Evaluacion> evaluacion2 = Optional.of(evaluaciones2.get(0));
-        List<Cuestionario> cuestionarios2 = new ArrayList<>(List.of(cuestionario2));
         int idEvaluacion2 = evaluaciones2.get(0).getIdEvaluacion();
-        int idCuestionario2 = cuestionario2.getIdCuestionario();
-
-        // Simular dependencias del 1er cuestionario
-        when(gestorDePuestos.buscarPuestoPorCodigo(codigoPuesto)).thenReturn(puesto);
-        when(evaluacionDAO.findById(idEvaluacion)).thenReturn(evaluacion);
-        when(cuestionarioDAO.buscarPorEvaluacion(idEvaluacion)).thenReturn(cuestionarios);
-        when(respuestaDAO.buscarPorCuestionario(idCuestionario)).thenReturn(respuestasCandidato);
-        when(resultadoCompetenciaDAO.buscarPorCuestionario(idCuestionario)).thenReturn(resultadosCompetencia);
-
-        // Simular dependencias del 2do cuestionario
-        when(gestorDePuestos.buscarPuestoPorCodigo(codigoPuesto)).thenReturn(puesto);
-        when(evaluacionDAO.findById(idEvaluacion1)).thenReturn(evaluacion1);
-        when(cuestionarioDAO.buscarPorEvaluacion(idEvaluacion1)).thenReturn(cuestionarios1);
-        when(respuestaDAO.buscarPorCuestionario(idCuestionario1)).thenReturn(respuestasCandidato1);
-        when(resultadoCompetenciaDAO.buscarPorCuestionario(idCuestionario1)).thenReturn(resultadosCompetencia1);
-
-        // Simular dependencias del 3er cuestionario
-        when(gestorDePuestos.buscarPuestoPorCodigo(codigoPuesto)).thenReturn(puesto);
-        when(evaluacionDAO.findById(idEvaluacion2)).thenReturn(evaluacion2);
-        when(cuestionarioDAO.buscarPorEvaluacion(idEvaluacion2)).thenReturn(cuestionarios2);
-        when(respuestaDAO.buscarPorCuestionario(idCuestionario2)).thenReturn(respuestasCandidato2);
-        when(resultadoCompetenciaDAO.buscarPorCuestionario(idCuestionario2)).thenReturn(resultadosCompetencia2);
 
         List<Integer> ids = List.of(idEvaluacion,idEvaluacion1,idEvaluacion2);
 
-        OrdenDeMeritoDTO resultado = gestorDeOrdenDeMerito.generarOrdenDeMerito(codigoPuesto, ids);
+        OrdenDeMeritoDTO resultado = gestorDeOrdenDeMerito.generarOrdenDeMerito(puesto.getCodigo(), ids);
         List<LineaOrdenDeMeritoDTO> lineas = resultado.getLineasRanking();
 
         assertThat(lineas)
@@ -504,7 +454,7 @@ public class GestorDeOrdenDeMeritoTest{
     }
 
     @Test
-    @DisplayName("Si un cuestionario no fue completado no va en categoria APROBADO ni NO_APROBADO")
+    @DisplayName("Si un cuestionario no fue completado no va en categoria APROBADO ni NO_APROBADO y su estado queda con el estado del cuestionario")
     void cuestionariosNoCompletos(){
 
         EstadoCuestionario estado = EstadoCuestionario.INCOMPLETO;
@@ -635,8 +585,9 @@ public class GestorDeOrdenDeMeritoTest{
         Puesto puesto = new Puesto();
         puesto.setCodigo(1);
 
-        // Solo esta dependencia es necesaria
+        // Solo esta dependencia es necesaria, sino mockito da error por stubs innecesarios
         when(gestorDePuestos.buscarPuestoPorCodigo(puesto.getCodigo())).thenReturn(puesto);
+
 
         assertThrows(ValidacionNegocioException.class, () -> {
             gestorDeOrdenDeMerito.generarOrdenDeMerito(puesto.getCodigo(), null);
